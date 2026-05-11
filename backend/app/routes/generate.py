@@ -1,0 +1,112 @@
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+from typing import Optional, Literal
+
+from app.services.docx.generator import generate_docx
+
+import os
+
+
+router = APIRouter(tags=["generate"])
+
+
+# =========================================================
+# REQUEST MODEL
+# =========================================================
+
+class GenerateRequest(BaseModel):
+
+    document_type: Literal[
+        "memoire",
+        "rapport_stage",
+        "rapport_projet",
+        "expose",
+        "demande",
+    ]
+
+    meta: dict
+
+    sections_content: dict
+
+    filename: Optional[str] = "document"
+
+
+# =========================================================
+# GENERATE DOCUMENT
+# =========================================================
+
+@router.post("/generate")
+def generate_document(request: GenerateRequest):
+
+    try:
+
+        # =================================================
+        # BUILD DATA
+        # =================================================
+
+        data = {
+            "document_type": request.document_type,
+            "meta": request.meta,
+            "sections_content": request.sections_content,
+        }
+
+        # =================================================
+        # SAFE FILENAME
+        # =================================================
+
+        safe_filename = (
+            request.filename
+            .replace("/", "_")
+            .replace("\\", "_")
+            .strip()
+        )
+
+        if not safe_filename:
+            safe_filename = "document"
+
+        output_filename = f"{safe_filename}.docx"
+
+        # =================================================
+        # GENERATE DOCX
+        # =================================================
+
+        output_path = generate_docx(
+            data,
+            output_filename,
+        )
+
+        # =================================================
+        # CHECK FILE EXISTS
+        # =================================================
+
+        if not os.path.exists(output_path):
+
+            raise HTTPException(
+                status_code=500,
+                detail="Le fichier Word n'a pas été généré.",
+            )
+
+        # =================================================
+        # RETURN FILE
+        # =================================================
+
+        return FileResponse(
+            path=output_path,
+            filename=output_filename,
+            media_type=(
+                "application/vnd.openxmlformats-officedocument."
+                "wordprocessingml.document"
+            ),
+            headers={
+                "Content-Disposition":
+                f"attachment; filename={output_filename}"
+            }
+        )
+
+    except Exception as e:
+
+        raise HTTPException(
+            status_code=500,
+            detail=str(e),
+        )
