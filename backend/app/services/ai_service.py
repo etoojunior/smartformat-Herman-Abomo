@@ -8,7 +8,7 @@ from app.utils.text_chunker import split_text_into_chunks
 from app.chartes.structure import STRUCTURE
 
 # Charger les variables d'environnement
-load_dotenv()
+load_dotenv(Path(__file__).parent.parent.parent / ".env")
 
 # =========================================================
 # CONFIGURATION GROQ
