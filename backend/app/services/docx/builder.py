@@ -144,6 +144,60 @@ def _clean_footer(section):
 
 
 # =========================================================
+# BODY KEY ORDER (aligné sur STRUCTURE)
+# =========================================================
+
+def _ordered_body_keys(doc_type: str, structure: dict, content: dict) -> list:
+    """
+    Clés du corps (hors pre/post) dans l'ordre documentaire de la charte,
+    puis toute autre clé encore présente dans content (compatibilité).
+
+    Évite de dépendre uniquement de l'ordre d'insertion du dict sections_content
+    (JSON / split_sections / ThreadPoolExecutor).
+
+    Cas exposé : la clé « developpement » est insérée après l'intro charte et
+    avant conclusion/chapitres, car absente de STRUCTURE["expose"]["chapters"].
+    """
+    pre = set(structure.get("pre", []))
+    post = set(structure.get("post", []))
+    allowed = {k for k in content if k not in pre and k not in post}
+
+    ordered = []
+    seen = set()
+
+    def add_if_allowed(key: str) -> None:
+        if key in allowed and key not in seen:
+            ordered.append(key)
+            seen.add(key)
+
+    intro = structure.get("intro")
+    if isinstance(intro, str) and intro:
+        add_if_allowed(intro)
+
+    if doc_type == "expose":
+        add_if_allowed("developpement")
+
+    for key in structure.get("chapters", []):
+        add_if_allowed(key)
+
+    conclusion = structure.get("conclusion")
+    if isinstance(conclusion, str) and conclusion:
+        add_if_allowed(conclusion)
+
+    body = structure.get("body")
+    if isinstance(body, list):
+        for key in body:
+            add_if_allowed(key)
+
+    for key in content:
+        if key in allowed and key not in seen:
+            ordered.append(key)
+            seen.add(key)
+
+    return ordered
+
+
+# =========================================================
 # DOCUMENT BUILDER
 # =========================================================
 
@@ -343,11 +397,7 @@ class DocumentBuilder:
         # MAIN CONTENT
         # =================================================
 
-        all_body_keys = [
-            k for k in content
-            if k not in structure["pre"]
-            and k not in structure.get("post", [])
-        ]
+        all_body_keys = _ordered_body_keys(doc_type, structure, content)
 
         body_content = {
             k: content[k]

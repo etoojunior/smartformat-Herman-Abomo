@@ -9,9 +9,33 @@ from app.chartes.structure import STRUCTURE
 # HELPERS
 # =========================
 
-def get_expected_sections(doc_type: str):
+def get_expected_sections(doc_type: str) -> list:
+    """
+    Liste des clés de sections attendues par la charte, dans l'ordre documentaire.
+
+    Aligné sur STRUCTURE : pre → intro (si défini) → chapters → conclusion (si définie)
+    → body (types lettre / demande) → post.
+    """
     doc = STRUCTURE.get(doc_type, {})
-    return doc.get("pre", []) + doc.get("chapters", []) + doc.get("post", [])
+    parts = []
+    parts.extend(doc.get("pre", []))
+
+    intro = doc.get("intro")
+    if isinstance(intro, str) and intro.strip():
+        parts.append(intro)
+
+    parts.extend(doc.get("chapters", []))
+
+    conclusion = doc.get("conclusion")
+    if isinstance(conclusion, str) and conclusion.strip():
+        parts.append(conclusion)
+
+    body = doc.get("body")
+    if isinstance(body, list):
+        parts.extend(body)
+
+    parts.extend(doc.get("post", []))
+    return parts
 
 
 def extract_json(raw_response: str):
