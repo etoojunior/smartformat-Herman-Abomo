@@ -12,6 +12,20 @@ import { generateDocument, downloadBlob } from '../services/api'
 import { useToast } from '../components/ui/Toast'
 import { useLocalStorage } from '../hooks/useLocalStorage'
 
+/** Aligné sur AutoWorkflow : meta = extrait filtré + formulaire + header_style */
+function buildGenerateMeta(foundData, formData, documentType) {
+  const filtered = Object.fromEntries(
+    Object.entries(foundData || {}).filter(
+      ([, v]) => v !== null && v !== undefined && v !== ''
+    )
+  )
+  return {
+    ...filtered,
+    ...(formData || {}),
+    header_style: documentType === 'memoire' ? 'memoire' : 'standard',
+  }
+}
+
 const GENERATION_PHASES = [
   { label: 'Initialisation', progress: 5, duration: 800 },
   { label: 'Préparation du contenu', progress: 15, duration: 1200 },
@@ -29,7 +43,7 @@ export function Generate() {
   const navigate = useNavigate()
   const toast = useToast()
   const {
-    state: { documentType, improvedSections, sectionsContent, formData, detectedSections },
+    state: { documentType, improvedSections, sectionsContent, formData, foundData, detectedSections },
     setGeneratedFilename, setStep,
   } = useWorkflow()
 
@@ -43,7 +57,7 @@ export function Generate() {
 
   const sections = detectedSections.length > 0 ? detectedSections : Object.keys(sectionsContent)
   const content = Object.keys(improvedSections).length > 0 ? improvedSections : sectionsContent
-  const meta = formData
+  const meta = buildGenerateMeta(foundData, formData, documentType)
 
   // Animate phases
   const animatePhases = async () => {
@@ -62,7 +76,7 @@ export function Generate() {
     animatePhases()
 
     try {
-      const meta = formData || {}
+      const meta = buildGenerateMeta(foundData, formData, documentType)
       const safeFilename = (meta.titre || meta.theme || documentType || 'document')
         .replace(/[^a-zA-Z0-9_\- ]/g, '').trim().replace(/ /g, '_').slice(0, 60) || 'document'
       const response = await generateDocument({
