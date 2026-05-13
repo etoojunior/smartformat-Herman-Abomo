@@ -15,6 +15,10 @@ MAPPING = {
     "analyse des besoins": "analyse_besoins",
     "tests et resultats": "tests_resultats",
     "references bibliographiques": "references_bibliographiques",
+    "liste de references": "references_bibliographiques",
+    "liste des references": "references_bibliographiques",
+    "bibliographie": "references_bibliographiques",
+    "references": "references_bibliographiques",
     "formule d appel": "formule_appel",
     "formule d'appel": "formule_appel",
     "formule de politesse": "formule_politesse",
@@ -35,13 +39,27 @@ def normalize_key(key: str) -> str:
 
 def normalize_sections(sections_content: dict) -> dict:
     """
-    Convert readable section keys from AI (e.g. 'Matériel et Méthodes')
-    to expected snake_case keys (e.g. 'materiel_methodes').
+    Convert readable section keys (titres, variantes) vers les clés snake_case
+    attendues par la charte / le moteur DOCX.
+
+    En cas de collision (deux libellés → même clé canonique), fusionne le texte
+    des chaînes avec un saut double ; sinon dernière valeur non vide conservée.
     """
     if not isinstance(sections_content, dict):
         return sections_content
 
     normalized = {}
     for key, content in sections_content.items():
-        normalized[normalize_key(key)] = content
+        nk = normalize_key(str(key))
+        if nk not in normalized:
+            normalized[nk] = content
+            continue
+        prev = normalized[nk]
+        if isinstance(prev, str) and isinstance(content, str):
+            p, c = prev.strip(), content.strip()
+            if not c or c == p:
+                continue
+            normalized[nk] = f"{p}\n\n{c}" if p else c
+        elif content not in (None, "", []):
+            normalized[nk] = content
     return normalized

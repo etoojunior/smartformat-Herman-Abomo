@@ -4,6 +4,7 @@ from pydantic import BaseModel
 from typing import Optional, Literal
 
 from app.services.docx.generator import generate_docx
+from app.services.section_normalizer import normalize_sections
 
 import os
 
@@ -44,11 +45,14 @@ def generate_document(request: GenerateRequest):
         # =================================================
         # BUILD DATA
         # =================================================
+        # Une seule normalisation défensive des clés avant le moteur DOCX
+        # (synonymes FR/EN → snake_case charte, fusion si collision).
+        sections_content = normalize_sections(dict(request.sections_content))
 
         data = {
             "document_type": request.document_type,
             "meta": request.meta,
-            "sections_content": request.sections_content,
+            "sections_content": sections_content,
         }
 
         # =================================================
