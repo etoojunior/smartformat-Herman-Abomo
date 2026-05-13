@@ -45,7 +45,7 @@ export function Upload() {
 
       setUpload({
         file,
-        text: data.preview || '',
+        text: data.raw_text || data.preview || '',
         documentType: data.document_type,
         textLength: data.text_length,
         preview: data.preview,
