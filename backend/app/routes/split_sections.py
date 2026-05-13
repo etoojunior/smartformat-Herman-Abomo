@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 from pydantic import BaseModel
 from app.services.section_service import split_text_by_sections
+from app.services.section_normalizer import normalize_sections
 
 router = APIRouter()
 
@@ -15,7 +16,9 @@ def split_sections(request: SplitRequest):
         request.text,
         request.sections
     )
+    
+    normalized_result = normalize_sections(result)
 
     return {
-        "sections_content": result
+        "sections_content": normalized_result
     }

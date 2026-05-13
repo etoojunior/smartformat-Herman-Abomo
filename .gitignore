@@ -1,7 +1,87 @@
-backend/.env 
-__pycache__/ 
-*.pyc 
+# ==========================================
+# SMARTFORMAT / ACADEMIC ACE - GITIGNORE
+# ==========================================
+
+# ==========================================
+# FRONTEND / NODE / REACT / VITE
+# ==========================================
+node_modules/
+smartformat-frontend/node_modules/
+
+dist/
+build/
+coverage/
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Vite
+.vite/
+
+# ==========================================
+# PYTHON / FASTAPI
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+env/
+ENV/
 backend/venv/
-*.pyc 
-backend/venv/ 
+
+# Python cache/tools
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ==========================================
+# ENVIRONMENT VARIABLES
+# ==========================================
+.env
+.env.*
+backend/.env
+
+# ==========================================
+# UPLOADS / GENERATED FILES
+# ==========================================
 backend/uploads/
+
+# Optional generated documents
+# Uncomment if you don't want generated docs tracked
+# *.docx
+
+# ==========================================
+# LOGS
+# ==========================================
+*.log
+logs/
+
+# ==========================================
+# OS FILES
+# ==========================================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ==========================================
+# IDE / EDITORS
+# ==========================================
+.vscode/
+.idea/
+
+# Cursor
+.cursor/
+
+# ==========================================
+# WORD TEMP FILES
+# ==========================================
+~$*.docx
+
+# ==========================================
+# GIT
+# ==========================================
+*.orig

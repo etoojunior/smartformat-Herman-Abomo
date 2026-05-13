@@ -83,6 +83,6 @@ def split_text_by_sections(text: str, sections: list) -> dict:
         else:
             content = ""
 
-        result[section.upper()] = content
+        result[section] = content
 
     return result

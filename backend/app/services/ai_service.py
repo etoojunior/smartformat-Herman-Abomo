@@ -146,10 +146,10 @@ def _load_structures():
                 flat.append(sections["conclusion"])
             flat += sections.get("post", [])
             result[doc_type] = flat
-        print("✅ Structures chargées :", list(result.keys()))
+        print("[OK] Structures chargees :", list(result.keys()))
         return result
     except Exception as e:
-        print("❌ Erreur chargement structure :", e)
+        print("[ERREUR] Chargement structure :", e)
         return {}
 
 DOCUMENT_STRUCTURES = _load_structures()

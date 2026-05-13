@@ -10,6 +10,7 @@ from app.routes.restructure import router as restructure_router
 from app.routes.forms import router as forms_router
 from app.routes.cover import router as cover_router
 from app.routes.generate import router as generate_router
+from app.routes.process import router as process_router
 
 app = FastAPI(
     title="SmartFormat API",
@@ -41,3 +42,4 @@ app.include_router(restructure_router, prefix="/api")
 app.include_router(forms_router, prefix="/api")
 app.include_router(cover_router, prefix="/api")
 app.include_router(generate_router, prefix="/api")
+app.include_router(process_router, prefix="/api")

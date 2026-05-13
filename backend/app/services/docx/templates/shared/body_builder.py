@@ -124,7 +124,12 @@ def build_body(doc, content, doc_type="memoire", custom_titles=None):
     for key in all_keys:
 
         txt = content.get(key, "")
-        is_non_numbered = key in NON_NUMBERED
+        normalized_key = key.strip().lower().replace(" ", "_")
+        is_non_numbered = (
+            normalized_key in NON_NUMBERED or
+            key.lower().replace(" ", "_") in NON_NUMBERED or
+            doc_type in ("expose", "demande")
+        )
 
         if key != "developpement":
             if is_non_numbered:
@@ -132,8 +137,9 @@ def build_body(doc, content, doc_type="memoire", custom_titles=None):
             else:
                 roman = to_roman(chapter_num)
                 title = titles.get(key, key.replace("_", " ").upper())
-                title = f"CHAPITRE {roman} : {title}"
-                chapter_num += 1
+                if doc_type not in ("expose", "demande"):
+                    title = f"CHAPITRE {roman} : {title}"
+                    chapter_num += 1
 
             add_heading(doc, title, level=1)
             cm.set_last_heading(title)
