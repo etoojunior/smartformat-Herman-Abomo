@@ -146,10 +146,10 @@ export function Upload() {
             </h4>
             <div className="flex flex-col gap-2.5">
               {[
-                '🔍 Détecte automatiquement le type de document',
-                '📐 Identifie les sections présentes',
-                '✍️ Améliore le contenu académiquement',
-                '📄 Génère un DOCX professionnel',
+                'Détecte automatiquement le type de document',
+                'Identifie les sections présentes',
+                'Améliore le contenu académiquement',
+                'Génère un DOCX professionnel',
               ].map((item, i) => (
                 <p key={i} className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                   {item}

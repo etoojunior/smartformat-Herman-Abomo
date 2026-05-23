@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Sparkles, AlertTriangle, Download, CheckCircle } from 'lucide-react'
+import { Sparkles, AlertTriangle, Download, CheckCircle , Circle, Play} from 'lucide-react'
 import { PageContainer } from '../components/layout/PageContainer'
 import { WorkflowStepper } from '../components/workflow/WorkflowStepper'
 import { DocumentPreview } from '../components/workflow/DocumentPreview'
@@ -182,13 +182,13 @@ export function Generate() {
                   {GENERATION_PHASES.slice(0, Math.ceil(progress / 10) + 1).map((p, i) => (
                     <div key={i} className={`flex items-center gap-2 text-[11px] transition-all duration-300
                       ${p.progress <= progress ? 'text-emerald-400' : 'text-slate-600'}`}>
-                      <span>{p.progress <= progress ? '✓' : '○'}</span>
+                      <span>{p.progress <= progress ? <CheckCircle size={11} className='text-emerald-400 inline' /> : <Circle size={11} className='text-slate-600 inline' />}</span>
                       <span>{p.label}</span>
                     </div>
                   ))}
                   {isGenerating && (
                     <div className="flex items-center gap-1.5 text-indigo-400 text-[11px]">
-                      <span className="animate-pulse">▶</span>
+                      <Play size={11} className="text-indigo-400 animate-pulse inline" />
                       <span className="typing-cursor">{phaseLabel}</span>
                     </div>
                   )}

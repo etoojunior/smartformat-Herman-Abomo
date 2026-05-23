@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { Upload, FileText, Sparkles, ArrowRight, Clock, TrendingUp, Zap, BookOpen, GraduationCap, FileCheck } from 'lucide-react'
+import { Upload, FileText, Sparkles, ArrowRight, Clock, TrendingUp, Zap, BookOpen, GraduationCap, FileCheck , Search, Settings} from 'lucide-react'
 import { PageContainer } from '../components/layout/PageContainer'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
@@ -38,11 +38,11 @@ const QUICK_ACTIONS = [
 ]
 
 const WORKFLOW_STEPS = [
-  { icon: '📄', title: 'Upload', desc: 'Déposez votre document brut' },
-  { icon: '🔍', title: 'Analyse IA', desc: 'Détection automatique des sections' },
-  { icon: '✨', title: 'Amélioration', desc: 'Réécriture et correction IA' },
-  { icon: '📝', title: 'Paramétrage', desc: 'Complétion des infos manquantes' },
-  { icon: '⚡', title: 'Génération', desc: 'Export DOCX académique prêt' },
+  { Icon: Upload,   title: 'Upload', desc: 'Déposez votre document brut' },
+  { Icon: Search,   title: 'Analyse IA', desc: 'Détection automatique des sections' },
+  { Icon: Sparkles, title: 'Amélioration', desc: 'Réécriture et correction IA' },
+  { Icon: Settings, title: 'Paramétrage', desc: 'Complétion des infos manquantes' },
+  { Icon: Zap,      title: 'Génération', desc: 'Export DOCX académique prêt' },
 ]
 
 export function Dashboard() {
@@ -137,7 +137,7 @@ export function Dashboard() {
                   <div className="flex items-center flex-shrink-0 gap-3">
                     <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-base
                       ${i === 0 ? 'step-active shadow-glow' : 'bg-slate-100 dark:bg-slate-700'}`}>
-                      {step.icon}
+                      <step.Icon size={18} />
                     </div>
                     {i < WORKFLOW_STEPS.length - 1 && (
                       <div className="w-px h-6 bg-slate-100 dark:bg-slate-700 ml-3.5 -mt-6 absolute" style={{ marginLeft: '15px', marginTop: '20px' }} />

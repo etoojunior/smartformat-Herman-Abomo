@@ -2,25 +2,19 @@
 POST /api/process
 
 Endpoint orchestrateur du workflow principal SmartFormat.
-
-Prend un fichier en entrée (DOCX, PDF, TXT) et retourne en un seul appel :
-  - le type de document détecté
-  - les métadonnées extraites par l'IA (nom, matricule, encadreur, etc.)
-  - le formulaire des champs manquants à afficher à l'utilisateur
-  - les sections restructurées (prêtes pour /api/generate)
-  - un flag ready_to_generate
-
-N'importe quel service appelé ici existe déjà — ce fichier n'est qu'un orchestrateur.
+Pipeline non-destructif — source unique de vérité.
+CORRIGÉ : retourne type_confidence pour confirmation utilisateur.
 """
 
 from fastapi import APIRouter, UploadFile, File, HTTPException
 import shutil
 import os
 
+from app.services.structural_parser import parse_document, extract_sections_from_model
 from app.utils.file_utils import extract_text
 from app.services.ai_service import detect_document_type
 from app.services.cover_extractor import extract_cover_info, get_missing_fields
-from app.services.restructure_service import restructure_document
+from app.services.restructure_service import non_destructive_restructure
 from app.chartes.structure import STRUCTURE
 
 router = APIRouter(tags=["process"])
@@ -28,163 +22,134 @@ router = APIRouter(tags=["process"])
 UPLOAD_FOLDER = "uploads"
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
+TYPE_MAPPING = {
+    "rapport":       "rapport_stage",
+    "these":         "memoire",
+    "compte_rendu":  "expose",
+    "lettre":        "demande",
+    "rapport_stage": "rapport_stage",
+    "rapport_projet": "rapport_projet",
+    "memoire":       "memoire",
+    "expose":        "expose",
+    "demande":       "demande",
+}
 
-# =========================================================
-# HELPERS
-# =========================================================
+DOC_TYPE_LABELS = {
+    "memoire":        "Mémoire de Master",
+    "rapport_stage":  "Rapport de Stage (PFE)",
+    "rapport_projet": "Rapport de Projet",
+    "expose":         "Exposé Académique",
+    "demande":        "Demande Administrative",
+}
 
-def _split_meta_and_sections(doc_type: str, sections_content: dict) -> tuple[dict, dict]:
-    """
-    Sépare sections_content en deux parties :
-      - meta_keys  : champs de couverture (page_garde + pre non-texte)
-      - body_keys  : sections du corps du document
-
-    La structure officielle est dans chartes/structure.py.
-    """
-    structure = STRUCTURE.get(doc_type, {})
-
-    # Les clés "pre" sont des éléments de couverture / pages préliminaires
-    pre_keys = set(structure.get("pre", []))
-
-    meta_section = {}
-    body_section = {}
-
-    for key, value in sections_content.items():
-        if key in pre_keys:
-            meta_section[key] = value
-        else:
-            body_section[key] = value
-
-    return meta_section, body_section
-
-
-# =========================================================
-# PROCESS ENDPOINT
-# =========================================================
 
 @router.post("/process")
 async def process_document(file: UploadFile = File(...)):
     """
-    Workflow complet en un seul appel :
-    1. Sauvegarde + extraction du texte
-    2. Détection du type de document
-    3. Extraction des métadonnées existantes via IA
-    4. Détection des champs manquants → formulaire à afficher
-    5. Restructuration des sections du document
-    6. Retourne tout en un seul objet cohérent
+    Workflow complet en un seul appel — non-destructif :
+    1. Sauvegarde + parsing structurel (préserve tableaux/images/styles)
+    2. Détection du type via IA (sur texte enrichi)
+    3. Extraction des métadonnées de couverture
+    4. Détection des champs manquants
+    5. Restructuration non-destructive des sections
+    6. Retourne tout + type_confidence pour confirmation utilisateur
     """
 
-    # =================================================
-    # ÉTAPE 1 — Sauvegarde et extraction du texte
-    # =================================================
-
-    file_path = os.path.join(UPLOAD_FOLDER, file.filename)
+    # ── Étape 1 : Sauvegarde ──────────────────────────────
+    safe_name = (file.filename or 'document').replace('..', '_').replace('/', '_')
+    file_path = os.path.join(UPLOAD_FOLDER, safe_name)
 
     try:
-        with open(file_path, "wb") as buffer:
+        with open(file_path, 'wb') as buffer:
             shutil.copyfileobj(file.file, buffer)
-
-        text = extract_text(file_path)
-
     except Exception as e:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Impossible de lire le fichier : {str(e)}"
-        )
+        raise HTTPException(status_code=500, detail=f"Erreur sauvegarde : {e}")
+
+    # ── Étape 2 : Parsing structurel ──────────────────────
+    ext = os.path.splitext(file_path)[-1].lower()
+
+    try:
+        if ext == '.docx':
+            doc_model = parse_document(file_path)
+            text = doc_model.full_text
+            sections_count = sum(
+                1 for b in doc_model.blocks
+                if b.heading_score >= 4.5 and b.block_type == 'paragraph'
+            )
+        else:
+            text = extract_text(file_path)
+            doc_model = None
+            sections_count = 0
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Impossible de lire le fichier : {e}")
 
     if not text or not text.strip():
-        raise HTTPException(
-            status_code=422,
-            detail="Le fichier est vide ou illisible."
-        )
+        raise HTTPException(status_code=422, detail="Le fichier est vide ou illisible.")
 
-    # =================================================
-    # ÉTAPE 2 — Détection du type de document
-    # =================================================
+    # ── Étape 3 : Détection du type de document ──────────
+    raw_type = "memoire"
+    doc_type = "memoire"
+    type_confidence = "low"
 
     try:
-        doc_type = detect_document_type(text[:2000]).strip().lower()
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Erreur détection type document : {str(e)}"
-        )
+        raw_type = detect_document_type(text[:2000]).strip().lower()
+        doc_type = TYPE_MAPPING.get(raw_type, raw_type)
 
-    TYPE_MAPPING = {
-        "rapport":       "rapport_stage",
-        "these":         "memoire",
-        "compte_rendu":  "expose",
-        "lettre":        "demande",
-    }
-    doc_type = TYPE_MAPPING.get(doc_type, doc_type)
+        if doc_type not in STRUCTURE:
+            doc_type = 'memoire'
+            type_confidence = "low"
+        else:
+            # Confidence haute si le type est directement reconnu
+            type_confidence = "high" if raw_type in TYPE_MAPPING else "medium"
+    except Exception:
+        doc_type = 'memoire'
+        type_confidence = "low"
 
-    # Sécurité : fallback si type inconnu
-    if doc_type not in STRUCTURE:
-        doc_type = "memoire"
-
-    # =================================================
-    # ÉTAPE 3 — Extraction des métadonnées via IA
-    # (nom, matricule, encadreur, université, etc.)
-    # =================================================
-
+    # ── Étape 4 : Extraction des métadonnées de couverture ──
     try:
         extracted_meta = extract_cover_info(text, doc_type)
     except Exception:
         extracted_meta = {}
 
-    # =================================================
-    # ÉTAPE 4 — Champs manquants → formulaire frontend
-    # Retourne la liste des champs requis non trouvés
-    # selon le type de document (parmi les 5 supportés :
-    # expose, memoire, rapport_stage, rapport_projet, demande)
-    # =================================================
-
+    # ── Étape 5 : Champs manquants ────────────────────────
     try:
         missing_fields = get_missing_fields(doc_type, extracted_meta)
     except Exception:
         missing_fields = []
 
-    # =================================================
-    # ÉTAPE 5 — Restructuration des sections du document
-    # =================================================
-
+    # ── Étape 6 : Restructuration non-destructive ─────────
     try:
-        restructured = restructure_document(text)
-        sections_content = restructured.get("sections_content", {})
-    except Exception as e:
-        # Ne pas bloquer si la restructuration échoue
+        if doc_model and doc_model.blocks:
+            sections_content = non_destructive_restructure(
+                doc_model=doc_model,
+                doc_type=doc_type,
+            )
+        else:
+            sections_content = non_destructive_restructure(
+                text=text,
+                doc_type=doc_type,
+            )
+    except Exception:
         sections_content = {}
 
-    # =================================================
-    # ÉTAPE 6 — Construction de la réponse finale
-    # =================================================
-
-    # Le document est prêt à générer si aucun champ requis ne manque
+    # ── Étape 7 : Construction de la réponse ─────────────
     ready_to_generate = len(missing_fields) == 0
 
     return {
-        # Type de document détecté
         "document_type": doc_type,
-
-        # Infos trouvées dans le document par l'IA
-        # Ex: {"etudiant": "MBOUMBA Jean", "matricule": "22U001", "annee_academique": null}
+        "document_type_label": DOC_TYPE_LABELS.get(doc_type, doc_type),
+        "type_confidence": type_confidence,
+        "available_types": [
+            {"id": k, "label": v}
+            for k, v in DOC_TYPE_LABELS.items()
+        ],
         "extracted_meta": extracted_meta,
-
-        # Formulaire des champs manquants à afficher à l'utilisateur
-        # Chaque champ a : name, label, type, required, placeholder, options (si select)
-        # Dépend du type de document (les 5 types ont des champs différents)
         "missing_fields": missing_fields,
-
-        # Sections du corps restructurées par l'IA
-        # Prêtes à être passées à POST /api/generate
         "sections_content": sections_content,
-
-        # True si tous les champs requis sont présents → peut générer directement
-        # False si missing_fields non vide → afficher le formulaire d'abord
         "ready_to_generate": ready_to_generate,
-
-        # Métadonnées utiles
         "filename": file.filename,
+        "file_path": file_path,
         "text_length": len(text),
+        "sections_count": sections_count,
         "preview": text[:500],
     }

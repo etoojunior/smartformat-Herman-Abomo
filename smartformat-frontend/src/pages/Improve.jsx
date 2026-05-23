@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Sparkles, ChevronDown, ChevronUp, AlertTriangle, Eye, EyeOff } from 'lucide-react'
+import { Sparkles, ChevronDown, ChevronUp, AlertTriangle, Eye, EyeOff , CheckCircle} from 'lucide-react'
 import { PageContainer } from '../components/layout/PageContainer'
 import { WorkflowStepper } from '../components/workflow/WorkflowStepper'
 import { Button } from '../components/ui/Button'
@@ -230,7 +230,7 @@ export function Improve() {
                 leftIcon={<Sparkles size={16} />}
                 className="w-full justify-center"
               >
-                {done ? 'Amélioré ✓' : 'Lancer l\'amélioration'}
+                {done ? <><CheckCircle size={15} className='mr-1.5 inline' />Amélioré</> : 'Lancer l\'amélioration'}
               </Button>
               <Button
                 variant="secondary"
@@ -244,7 +244,7 @@ export function Improve() {
             </div>
             {done && (
               <div className="mt-3 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-xs text-emerald-700 dark:text-emerald-300">
-                ✅ Toutes les sections ont été améliorées. Prêt pour l'étape suivante.
+                Toutes les sections ont été améliorées. Prêt pour l'étape suivante.
               </div>
             )}
           </div>

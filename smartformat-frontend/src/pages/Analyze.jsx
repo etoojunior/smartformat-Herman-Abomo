@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Sparkles, Search, Scissors, AlertTriangle, RefreshCw } from 'lucide-react'
+import { Sparkles, Search, Scissors, AlertTriangle, RefreshCw , CheckCircle} from 'lucide-react'
 import { PageContainer } from '../components/layout/PageContainer'
 import { WorkflowStepper } from '../components/workflow/WorkflowStepper'
 import { SectionsList } from '../components/workflow/SectionsList'
@@ -251,7 +251,7 @@ export function Analyze() {
                 leftIcon={<Scissors size={16} />}
                 className="w-full justify-center"
               >
-                {phase === 'split' ? 'Sections découpées ✓' : 'Découper les sections'}
+                {phase === 'split' ? <><CheckCircle size={14} className='mr-1.5 inline' />Sections découpées</> : 'Découper les sections'}
               </Button>
 
               <Button
@@ -268,7 +268,7 @@ export function Analyze() {
 
             {phase === 'split' && (
               <div className="mt-3 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-xs text-emerald-700 dark:text-emerald-300">
-                ✅ {Object.keys(sectionsContent).length} section(s) prêtes pour l'amélioration
+                {Object.keys(sectionsContent).length} section(s) prêtes pour l'amélioration
               </div>
             )}
           </div>

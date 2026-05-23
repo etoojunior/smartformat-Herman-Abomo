@@ -1,40 +1,73 @@
-# text_chunk.py
-
 from typing import List
 
 
-def split_text_into_chunks(text: str, chunk_size: int = 2000, overlap: int = 200) -> List[str]:
+def split_text_into_chunks(
+    text: str,
+    max_chars: int = 3500,
+    overlap_paragraphs: int = 1
+) -> List[str]:
     """
-    Découpe un texte long en plusieurs morceaux (chunks).
-
-    Parameters
-    ----------
-    text : str
-        Texte complet à découper.
-
-    chunk_size : int
-        Taille maximale d'un chunk.
-
-    overlap : int
-        Nombre de caractères partagés entre deux chunks
-        pour éviter la perte de contexte.
-
-    Returns
-    -------
-    List[str]
-        Liste de chunks.
+    Découpe intelligemment un texte long
+    sans casser brutalement les paragraphes.
     """
+
+    clean_text = text.strip()
+
+    if len(clean_text) <= max_chars:
+        return [clean_text]
+
+    paragraphs = clean_text.split("\n")
 
     chunks = []
-    start = 0
-    text_length = len(text)
 
-    while start < text_length:
-        end = start + chunk_size
-        chunk = text[start:end]
+    current_chunk = []
 
-        chunks.append(chunk)
+    current_size = 0
 
-        start += chunk_size - overlap
+    for paragraph in paragraphs:
+
+        paragraph = paragraph.strip()
+
+        if not paragraph:
+            continue
+
+        paragraph_size = len(paragraph)
+
+        if (
+            current_size + paragraph_size
+            > max_chars
+        ):
+
+            chunks.append(
+                "\n\n".join(current_chunk)
+            )
+
+            overlap = (
+                current_chunk[
+                    -overlap_paragraphs:
+                ]
+                if len(current_chunk)
+                >= overlap_paragraphs
+                else current_chunk
+            )
+
+            current_chunk = overlap + [paragraph]
+
+            current_size = sum(
+                len(p)
+                for p in current_chunk
+            )
+
+        else:
+
+            current_chunk.append(paragraph)
+
+            current_size += paragraph_size
+
+    if current_chunk:
+
+        chunks.append(
+            "\n\n".join(current_chunk)
+        )
 
     return chunks

@@ -5,18 +5,37 @@ Gestionnaire de contenu avancé : figures, tableaux, images.
 import json
 import re
 from pathlib import Path
+
 from docx.shared import Pt, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
+
 from .content_analyzer import ContentAnalyzer
 from .table_manager import TableManager
 from .image_manager import ImageManager
 
-_CONFIG_PATH = Path(__file__).resolve().parent.parent.parent.parent / "chartes" / "advanced_formatting.json"
-with open(_CONFIG_PATH, "r", encoding="utf-8") as f:
-    CONFIG = json.load(f)
 
+# =========================
+# CONFIG
+# =========================
+
+_CONFIG_PATH = (
+    Path(__file__).resolve().parent.parent.parent.parent
+    / "chartes"
+    / "advanced_formatting.json"
+)
+
+try:
+    with open(_CONFIG_PATH, "r", encoding="utf-8") as f:
+        CONFIG = json.load(f)
+except Exception:
+    CONFIG = {}
+
+
+# =========================
+# CONTENT MANAGER
+# =========================
 
 class ContentManager:
 
@@ -24,44 +43,105 @@ class ContentManager:
         self.last_heading = None
         self.analyzer = ContentAnalyzer()
         self._seq_counters = {}
+
         self.table_manager = TableManager()
         self.image_manager = ImageManager()
 
+    # =====================
+    # HEADINGS
+    # =====================
+
     def set_last_heading(self, text):
-        clean = re.sub(r'^CHAPITRE\s+[IVXivx]+\s*:\s*', '', text, flags=re.IGNORECASE)
-        clean = re.sub(r'^[\dIVXivx]+(\.\d+)*\.?\s*', '', clean)
+
+        if not text:
+            return
+
+        clean = re.sub(
+            r'^CHAPITRE\s+[IVXivx]+\s*:\s*',
+            '',
+            str(text),
+            flags=re.IGNORECASE
+        )
+
+        clean = re.sub(
+            r'^[\dIVXivx]+(\.\d+)*\.?\s*',
+            '',
+            clean
+        )
+
         self.last_heading = clean.strip()
 
+    # =====================
+    # CONTENT ROUTER
+    # =====================
+
     def add_content(self, doc, text):
+
+        if not isinstance(text, str):
+            return
+
         text = text.strip()
 
+        if not text:
+            return
+
+        # évite captions seules injectées comme paragraphes
         if text.startswith("caption="):
             return
 
+        # CORRECTION : [TABLEAU] alias → normaliser vers [TABLE]
+        if "[TABLEAU]" in text:
+            text = text.replace("[TABLEAU]", "[TABLE]", 1)
+
         if "[FIGURE]" in text:
             self._add_figure(doc, text)
+
         elif "[TABLE]" in text:
             self._add_table(doc, text)
+
         elif "[IMAGE]" in text:
             self._add_image(doc, text)
+
         else:
             from .style_manager import add_para
             add_para(doc, text)
 
+    # =====================
+    # LANDSCAPE
+    # =====================
+
     def needs_landscape(self, text):
-        if "[TABLE]" in text:
-            return self.table_manager.needs_landscape(text)
+
+        if not isinstance(text, str):
+            return False
+
+        # CORRECTION : [TABLEAU] est alias de [TABLE]
+        normalized = text.replace("[TABLEAU]", "[TABLE]")
+        if "[TABLE]" in normalized:
+            return self.table_manager.needs_landscape(normalized)
+
         return False
 
     def get_table_manager(self):
         return self.table_manager
 
+    # =====================
+    # IMAGE GALLERY
+    # =====================
+
     def add_image_gallery(self, doc, images_block, annex_title=""):
-        """Galerie d'images = 1 seule figure globale, pas de captions individuelles."""
+        """
+        Galerie d'images = 1 seule figure globale.
+        """
+
+        if not images_block:
+            return
+
         images = []
         captions = []
 
         for block in images_block:
+
             src = self._parse_meta(block, "src")
             caption = self._parse_meta(block, "caption")
 
@@ -73,13 +153,26 @@ class ContentManager:
             if caption:
                 captions.append(caption.strip())
 
+        inserted = False
+
         for img in images:
-            if img["src"]:
+
+            if not img["src"]:
+                continue
+
+            try:
                 self.image_manager.insert_image(doc, img["src"])
+                inserted = True
+            except Exception as e:
+                print(f"⚠️ Erreur insertion image galerie: {e}")
+
+        if not inserted:
+            return
 
         final_caption = ""
 
         if annex_title:
+
             cleaned_title = re.sub(
                 r'^ANNEXE(S)?\s+[0-9IVXivx]+\s*:\s*',
                 '',
@@ -108,20 +201,38 @@ class ContentManager:
         if final_caption:
             self._add_figure_caption_paragraph(doc, final_caption)
 
+    # =====================
+    # CAPTION HELPERS
+    # =====================
+
     def _format_caption(self, text):
-        text = text.strip().lower()
+
+        if not text:
+            return ""
+
+        text = str(text).strip().lower()
+
         if ": " in text:
             prefix, rest = text.split(": ", 1)
+
             rest = rest.strip()
+
             if rest:
                 rest = rest[0].upper() + rest[1:]
+
             return f"{prefix}: {rest}"
+
         if text:
             text = text[0].upper() + text[1:]
+
         return text
 
     def _add_seq_field(self, paragraph, seq_type):
-        self._seq_counters[seq_type] = self._seq_counters.get(seq_type, 0) + 1
+
+        self._seq_counters[seq_type] = (
+            self._seq_counters.get(seq_type, 0) + 1
+        )
+
         current_num = str(self._seq_counters[seq_type])
 
         run = paragraph.add_run()
@@ -147,7 +258,16 @@ class ContentManager:
         fldChar_end.set(qn('w:fldCharType'), 'end')
         run._r.append(fldChar_end)
 
-    def _apply_caption_style(self, doc, paragraph, bold, italic, alignment, color=RGBColor(0, 0, 0)):
+    def _apply_caption_style(
+        self,
+        doc,
+        paragraph,
+        bold,
+        italic,
+        alignment,
+        color=RGBColor(0, 0, 0)
+    ):
+
         try:
             paragraph.style = doc.styles["Caption"]
         except KeyError:
@@ -162,7 +282,12 @@ class ContentManager:
             run.font.italic = italic
             run.font.color.rgb = color
 
+    # =====================
+    # FIGURE CAPTION
+    # =====================
+
     def _add_figure_caption_paragraph(self, doc, desc):
+
         p = doc.add_paragraph()
 
         run = p.add_run("Figure ")
@@ -170,89 +295,145 @@ class ContentManager:
         run.font.size = Pt(12)
         run.font.italic = True
         run.font.bold = True
-        run.font.color.rgb = RGBColor(0, 0, 0)
 
         self._add_seq_field(p, "Figure")
 
         desc = self._format_caption(desc)
+
         run = p.add_run(f" : {desc}")
         run.font.name = "Times New Roman"
         run.font.size = Pt(12)
         run.font.italic = True
         run.font.bold = True
-        run.font.color.rgb = RGBColor(0, 0, 0)
 
         self._apply_caption_style(
-            doc, p,
-            bold=True, italic=True,
+            doc,
+            p,
+            bold=True,
+            italic=True,
             alignment=WD_ALIGN_PARAGRAPH.CENTER
         )
 
         return p
 
+    # =====================
+    # TABLE CAPTION
+    # =====================
+
     def _add_table_caption_paragraph(self, doc, desc):
+
         p = doc.add_paragraph()
 
         run = p.add_run("Tableau ")
         run.font.name = "Times New Roman"
         run.font.size = Pt(12)
-        run.font.italic = False
         run.font.bold = True
-        run.font.color.rgb = RGBColor(0, 0, 0)
 
         self._add_seq_field(p, "Tableau")
 
         desc = self._format_caption(desc)
+
         run = p.add_run(f" : {desc}")
         run.font.name = "Times New Roman"
         run.font.size = Pt(12)
-        run.font.italic = False
         run.font.bold = True
-        run.font.color.rgb = RGBColor(0, 0, 0)
 
         self._apply_caption_style(
-            doc, p,
-            bold=True, italic=False,
+            doc,
+            p,
+            bold=True,
+            italic=False,
             alignment=WD_ALIGN_PARAGRAPH.LEFT
         )
 
         return p
 
+    # =====================
+    # META PARSER
+    # =====================
+
     def _parse_meta(self, text, key):
-        match = re.search(rf"{key}=(.+)", text)
-        return match.group(1).strip() if match else ""
+
+        if not isinstance(text, str):
+            return ""
+
+        match = re.search(
+            rf"{re.escape(key)}=(.+)",
+            text
+        )
+
+        if not match:
+            return ""
+
+        return match.group(1).strip()
+
+    # =====================
+    # FIGURE
+    # =====================
 
     def _add_figure(self, doc, text):
+
         caption = self._parse_meta(text, "caption")
+
         if not caption and self.last_heading:
             caption = self.last_heading
 
         p = doc.add_paragraph("[Insérer la figure ici]")
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
         self._add_figure_caption_paragraph(doc, caption)
 
+    # =====================
+    # TABLE
+    # =====================
+
     def _add_table(self, doc, text):
+
         caption = self._parse_meta(text, "caption")
+
         if not caption and self.last_heading:
             caption = self.last_heading
 
-        caption_para = self._add_table_caption_paragraph(doc, caption)
+        caption_para = self._add_table_caption_paragraph(
+            doc,
+            caption
+        )
+
         caption_para.paragraph_format.keep_with_next = True
 
-        self.table_manager.create_table(doc, text)
+        try:
+            self.table_manager.create_table(doc, text)
+        except Exception as e:
+            print(f"⚠️ Erreur création tableau: {e}")
+            doc.add_paragraph("[Erreur génération tableau]")
 
         source = self._parse_meta(text, "source")
+
         if source:
+
             p = doc.add_paragraph(f"Source : {source}")
+
             p.paragraph_format.space_before = Pt(2)
             p.paragraph_format.space_after = Pt(18)
+
             for run in p.runs:
                 run.font.name = "Times New Roman"
                 run.font.size = Pt(12)
                 run.font.italic = True
 
+    # =====================
+    # IMAGE
+    # =====================
+
     def _add_image(self, doc, text):
+
         src = self._parse_meta(text, "src")
 
-        if src:
+        if not src:
+            return
+
+        try:
             self.image_manager.insert_image(doc, src)
+        except Exception as e:
+            print(f"⚠️ Erreur insertion image: {e}")
+            doc.add_paragraph("[Image introuvable]")

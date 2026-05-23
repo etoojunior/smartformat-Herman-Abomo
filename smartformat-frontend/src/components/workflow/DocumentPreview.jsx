@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
-import { Sparkles, FileText, List, BookOpen, AlignLeft, Table2, ChevronRight } from 'lucide-react'
+import { Sparkles, FileText, List, BookOpen, AlignLeft, Table2, ChevronRight, Search, CheckCircle } from 'lucide-react'
 import { ProgressBar } from '../ui/ProgressBar'
 
 // Section labels mapping
@@ -32,14 +32,14 @@ const SECTION_LABELS = {
 }
 
 const AI_STATUS_MESSAGES = [
-  { icon: '🔍', text: 'Analyse de la structure du document...' },
-  { icon: '✍️', text: 'Génération de la page de garde...' },
-  { icon: '📋', text: 'Construction de la table des matières...' },
-  { icon: '🧠', text: "Application de l'IA sur les sections..." },
-  { icon: '📐', text: 'Mise en forme académique...' },
-  { icon: '📊', text: 'Insertion des tableaux et figures...' },
-  { icon: '🔢', text: 'Numérotation des pages...' },
-  { icon: '✅', text: 'Finalisation du document...' },
+  { Icon: Search,      text: 'Analyse de la structure du document...' },
+  { Icon: FileText,    text: 'Génération de la page de garde...' },
+  { Icon: List,        text: 'Construction de la table des matières...' },
+  { Icon: Sparkles,    text: "Application de l'IA sur les sections..." },
+  { Icon: AlignLeft,   text: 'Mise en forme académique...' },
+  { Icon: Table2,      text: 'Insertion des tableaux et figures...' },
+  { Icon: BookOpen,    text: 'Numérotation des pages...' },
+  { Icon: CheckCircle, text: 'Finalisation du document...' },
 ]
 
 function TextLine({ text, delay = 0, width = '100%' }) {
@@ -364,7 +364,7 @@ export function DocumentPreview({
             : 'bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-700/50'
           }
         `}>
-          <span className="text-base animate-float">{phase === 'done' ? '✅' : statusMsg.icon}</span>
+          <span className="text-base animate-float">{phase === 'done' ? <CheckCircle size={15} className='text-emerald-500' /> : <statusMsg.Icon size={14} className='text-indigo-500' />}</span>
           <div className="flex-1">
             <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">
               {phase === 'done' ? 'Document généré avec succès !' : statusMsg.text}

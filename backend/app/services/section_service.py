@@ -1,15 +1,36 @@
 import re
+import unicodedata
+
+
+def _normalize(value: str) -> str:
+    """
+    Normalisation légère :
+    - minuscules
+    - suppression accents
+    - espaces unifiés
+    """
+    value = unicodedata.normalize("NFKD", value.lower())
+    value = "".join(
+        c for c in value
+        if not unicodedata.combining(c)
+    )
+    value = re.sub(r"\s+", " ", value)
+    return value.strip()
 
 
 def find_title_line_start(text: str, section_title: str):
     """
     Cherche un titre dans le texte et retourne :
-    - line_start : index du début de toute la ligne (incluant le numéro devant)
+    - line_start : index du début de toute la ligne
     - title_start : index du titre lui-même
+
     Retourne (-1, -1) si non trouvé.
     """
 
-    # Variantes directes
+    normalized_text = _normalize(text)
+    normalized_title = _normalize(section_title)
+
+    # Variantes directes rapides
     variants = [
         section_title,
         section_title.upper(),
@@ -19,31 +40,40 @@ def find_title_line_start(text: str, section_title: str):
     ]
 
     for variant in variants:
+
         idx = text.find(variant)
+
         if idx != -1:
-            # Trouver le début de la ligne
+
             line_start = text.rfind("\n", 0, idx)
             line_start = 0 if line_start == -1 else line_start + 1
+
             return line_start, idx
 
-    # Recherche souple avec numérotation devant
+    # Recherche souple
     pattern = (
         r"(?:^|\n)"
-        r"((?:\d+(\.\d+)*\.?\s+|[IVXivx]+[\.\s\-]+|chapitre\s+\d+\s*[:\-]?\s*)?"
-        + re.escape(section_title)
+        r"((?:\d+(\.\d+)*\.?\s+|"
+        r"[IVXivx]+[\.\s\-]+|"
+        r"chapitre\s+[IVXivx\d]+\s*[:\-]?\s*)?"
+        + re.escape(normalized_title).replace(r"\ ", r"\s+")
         + r")[\s\n]"
     )
-    match = re.search(pattern, text, re.IGNORECASE | re.MULTILINE)
+
+    match = re.search(
+        pattern,
+        normalized_text,
+        re.IGNORECASE | re.MULTILINE
+    )
+
     if match:
-        full_line = match.group(1)
+
         line_start = match.start()
-        if text[line_start] == "\n":
+
+        if normalized_text[line_start] == "\n":
             line_start += 1
-        title_start = text.find(section_title, line_start)
-        if title_start == -1:
-            # fallback insensible à la casse
-            title_start = line_start
-        return line_start, title_start
+
+        return line_start, line_start
 
     return -1, -1
 
@@ -51,33 +81,42 @@ def find_title_line_start(text: str, section_title: str):
 def split_text_by_sections(text: str, sections: list) -> dict:
     """
     Sépare le texte selon les sections détectées.
-    Gère les titres avec ou sans numérotation, en majuscules ou non.
+    Gère :
+    - titres numérotés
+    - majuscules/minuscules
+    - accents
     """
 
     result = {}
 
-    # Calculer tous les line_start d'abord
     positions = []
+
     for section in sections:
-        line_start, title_start = find_title_line_start(text, section)
-        positions.append((section, line_start, title_start))
+
+        line_start, title_start = find_title_line_start(
+            text,
+            section
+        )
+
+        if line_start != -1:
+            positions.append(
+                (section, line_start, title_start)
+            )
+
+    # Tri sécurité
+    positions.sort(key=lambda x: x[1])
 
     for i, (section, line_start, title_start) in enumerate(positions):
 
-        if line_start == -1:
-            continue
-
-        # La fin = le line_start de la section suivante trouvée
         end = len(text)
-        for j in range(i + 1, len(positions)):
-            next_line_start = positions[j][1]
-            if next_line_start != -1 and next_line_start > line_start:
-                end = next_line_start
-                break
 
-        # Extraire le contenu : de après le titre jusqu'à la fin
+        if i + 1 < len(positions):
+            end = positions[i + 1][1]
+
         content = text[line_start:end]
+
         first_newline = content.find("\n")
+
         if first_newline != -1:
             content = content[first_newline:].strip()
         else:

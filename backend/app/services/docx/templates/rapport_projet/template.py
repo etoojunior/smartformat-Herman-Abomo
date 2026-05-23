@@ -13,5 +13,15 @@ def build_document(content, cover_data):
     return doc
 
 
-def add_main_content(doc, content):
-    build_body(doc, content, doc_type="rapport_projet")
+def add_main_content(
+    doc,
+    content,
+    meta=None,
+    ordered_keys=None
+):
+    build_body(
+        doc,
+        content,
+        doc_type="rapport_projet",
+        ordered_keys=ordered_keys
+    )
