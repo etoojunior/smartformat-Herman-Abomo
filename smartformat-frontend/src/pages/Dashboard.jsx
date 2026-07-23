@@ -1,211 +1,207 @@
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Upload, FileText, Sparkles, ArrowRight, Clock, TrendingUp, Zap, BookOpen, GraduationCap, FileCheck , Search, Settings} from 'lucide-react'
-import { PageContainer } from '../components/layout/PageContainer'
+import { ArrowRight, CheckCircle, Clock3, Download, Eye, FileText, Plus, TrendingUp } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
+import { PageContainer, PageHeader } from '../components/layout/PageContainer'
 import { useLocalStorage } from '../hooks/useLocalStorage'
+import { downloadStoredDocument } from '../services/historyStore'
+import { downloadBlob, downloadServerDocument, listServerDocuments } from '../services/api'
+import { useToast } from '../components/ui/Toast'
+import { useAuth } from '../context/AuthContext'
 
-const docTypeLabels = {
-  memoire: { label: 'Mémoire', icon: GraduationCap, color: 'indigo' },
-  rapport_stage: { label: 'Rapport de stage', icon: Briefcase, color: 'blue' },
-  rapport_projet: { label: 'Rapport de projet', icon: FileCheck, color: 'purple' },
-  expose: { label: 'Exposé', icon: BookOpen, color: 'green' },
-  demande: { label: 'Demande', icon: FileText, color: 'amber' },
+const DOC_TYPE_NAMES = {
+  memoire: 'Mémoire', rapport_stage: 'Rapport de stage', rapport_projet: 'Rapport de projet', expose: 'Exposé', demande: 'Demande',
 }
 
-function Briefcase(props) {
-  return <FileText {...props} />
+function fmt(iso) {
+  try { return new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) }
+  catch { return iso }
 }
-
-const QUICK_ACTIONS = [
-  {
-    icon: Upload,
-    title: 'Nouveau document',
-    description: 'Uploadez un document pour le formater avec l\'IA',
-    to: '/upload',
-    color: 'bg-indigo-600 hover:bg-indigo-700',
-    textColor: 'text-white',
-    primary: true,
-  },
-  {
-    icon: FileText,
-    title: 'Mes documents',
-    description: 'Consultez votre historique de documents générés',
-    to: '/documents',
-    color: 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700',
-    textColor: 'text-slate-800 dark:text-white',
-  },
-]
-
-const WORKFLOW_STEPS = [
-  { Icon: Upload,   title: 'Upload', desc: 'Déposez votre document brut' },
-  { Icon: Search,   title: 'Analyse IA', desc: 'Détection automatique des sections' },
-  { Icon: Sparkles, title: 'Amélioration', desc: 'Réécriture et correction IA' },
-  { Icon: Settings, title: 'Paramétrage', desc: 'Complétion des infos manquantes' },
-  { Icon: Zap,      title: 'Génération', desc: 'Export DOCX académique prêt' },
-]
 
 export function Dashboard() {
   const navigate = useNavigate()
-  const [recentDocs] = useLocalStorage('smartformat-docs', [])
+  const toast = useToast()
+  const { isAuthenticated, user } = useAuth()
+  const [docs] = useLocalStorage('smartformat-docs', [])
+  const [serverDocs, setServerDocs] = useState([])
+  const displayName = user?.full_name || user?.name || user?.email || 'utilisateur'
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+    let mounted = true
+    listServerDocuments()
+      .then(data => { if (mounted) setServerDocs(Array.isArray(data) ? data : []) })
+      .catch(error => toast(error.message || 'Historique backend indisponible', 'warning'))
+    return () => { mounted = false }
+  }, [isAuthenticated])
+
+  const normalizedServerDocs = useMemo(() => serverDocs.map(doc => ({
+    docId: `server_${doc.id}`,
+    serverId: doc.id,
+    filename: doc.generated_filename || doc.original_filename || `Document_${doc.id}.docx`,
+    documentType: doc.doc_type,
+    date: doc.created_at,
+    status: doc.status === 'completed' ? 'Terminé' : doc.status,
+    hasBlob: true,
+    source: 'backend',
+    timings: doc.processing_time ? { generationSeconds: doc.processing_time } : {},
+  })), [serverDocs])
+
+  const realDocs = useMemo(() => {
+    const serverIds = new Set(normalizedServerDocs.map(doc => String(doc.serverId)).filter(Boolean))
+    const localOnly = docs.filter(Boolean).filter(doc => !doc.serverId || !serverIds.has(String(doc.serverId)))
+    return [...normalizedServerDocs, ...localOnly]
+  }, [normalizedServerDocs, docs])
+  const total = realDocs.length
+  const termines = realDocs.filter(d => d.status !== 'processing').length
+  const enCours = realDocs.filter(d => d.status === 'processing').length
+  const displayDocs = realDocs.slice(0, 4)
+  const typeCount = new Set(realDocs.map(d => d.documentType).filter(Boolean)).size
+
+  const stats = [
+    { value: total, label: 'Documents traités', icon: FileText, variant: 'blue' },
+    { value: termines, label: 'Terminés', icon: CheckCircle, variant: 'green' },
+    { value: enCours, label: 'En cours', icon: Clock3, variant: 'amber' },
+    { value: typeCount, label: 'Types utilisés', icon: TrendingUp, variant: 'purple' },
+  ]
+
+  const handleDownload = async (doc) => {
+    if (doc.serverId) {
+      try {
+        const response = await downloadServerDocument(doc.serverId)
+        downloadBlob(response.data, doc.filename || 'SmartFormat_document.docx')
+      } catch (error) {
+        toast(error.message || 'Téléchargement backend impossible', 'warning')
+      }
+      return
+    }
+    const ok = await downloadStoredDocument(doc)
+    if (!ok) toast('Le fichier n’est pas disponible dans cet historique local.', 'warning')
+  }
 
   return (
-    <PageContainer maxWidth="max-w-6xl">
-      {/* Hero */}
-      <div className="relative overflow-hidden rounded-2xl mb-8 p-8
-        bg-gradient-to-br from-indigo-600 via-indigo-700 to-purple-700
-        dark:from-indigo-800 dark:via-indigo-900 dark:to-purple-900">
-        {/* Background pattern */}
-        <div className="absolute inset-0 opacity-10">
-          <div className="absolute top-0 right-0 w-64 h-64 rounded-full bg-white blur-3xl translate-x-16 -translate-y-16" />
-          <div className="absolute bottom-0 left-0 w-48 h-48 rounded-full bg-purple-300 blur-2xl -translate-x-8 translate-y-8" />
-        </div>
+    <PageContainer>
+      <PageHeader
+        eyebrow="Espace utilisateur"
+        title="Dashboard"
+        subtitle="Suivez les documents récents, relancez un traitement et retrouvez rapidement vos exports."
+        action={<Button variant="primary" onClick={() => navigate('/upload')} leftIcon={<Plus size={15} />}>Nouveau document</Button>}
+      />
 
-        <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="flex-1">
-            <div className="flex items-center gap-2 mb-3">
-              <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
-                <Sparkles size={16} className="text-white" />
+      <section className="mb-5 rounded-[1.75rem] border border-blue-100 bg-white/70 p-5 shadow-sm dark:border-blue-400/10 dark:bg-white/5 sm:p-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <Badge variant="blue" dot>SmartFormat</Badge>
+            <h2 className="mt-3 text-2xl font-black tracking-tight text-slate-950 dark:text-white sm:text-3xl">Bienvenue, {displayName}</h2>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 dark:text-slate-400">Votre espace SmartFormat est prêt : importer, analyser, compléter, configurer puis télécharger vos documents.</p>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button variant="primary" onClick={() => navigate('/upload')} leftIcon={<Plus size={15} />}>Commencer</Button>
+            <Button variant="outline" onClick={() => navigate('/documents')} rightIcon={<ArrowRight size={14} />}>Voir mes documents</Button>
+          </div>
+        </div>
+      </section>
+
+      <section className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {stats.map(({ value, label, icon: Icon, variant }, i) => (
+          <div key={label} className="card p-4 animate-fade-up" style={{ animationDelay: `${i * 60}ms` }}>
+            <div className="mb-3 flex items-center justify-between">
+              <div className={`grid h-11 w-11 place-items-center rounded-2xl ${variant === 'green' ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-400/10 dark:text-emerald-300' : variant === 'amber' ? 'bg-amber-50 text-amber-600 dark:bg-amber-400/10 dark:text-amber-300' : variant === 'purple' ? 'bg-purple-50 text-purple-600 dark:bg-purple-400/10 dark:text-purple-300' : 'bg-blue-50 text-blue-600 dark:bg-blue-400/10 dark:text-blue-300'}`}>
+                <Icon size={19} />
               </div>
-              <span className="text-indigo-200 text-sm font-medium">SmartFormat IA</span>
+              <Badge variant={variant === 'purple' ? 'purple' : variant} className="text-[10px]">Actif</Badge>
             </div>
-            <h2 className="text-3xl font-display font-700 text-white mb-2 leading-tight">
-              Génération intelligente<br />
-              <span className="text-indigo-200">de documents académiques</span>
-            </h2>
-            <p className="text-indigo-200/80 text-sm max-w-md leading-relaxed">
-              Uploadez votre document brut et laissez l'IA le transformer en un document académique
-              parfaitement formaté en quelques clics.
-            </p>
-          </div>
-          <div className="flex flex-col gap-3 flex-shrink-0">
-            <Button
-              variant="primary"
-              size="lg"
-              onClick={() => navigate('/upload')}
-              className="bg-white text-indigo-700 hover:bg-indigo-50 shadow-lg hover:shadow-glow"
-              leftIcon={<Upload size={18} />}
-            >
-              Commencer
-            </Button>
-            <Button
-              variant="ghost"
-              size="md"
-              onClick={() => navigate('/documents')}
-              className="text-indigo-200 hover:bg-white/10 hover:text-white"
-              leftIcon={<FileText size={16} />}
-            >
-              Mes documents
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      {/* Stats row */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-        {[
-          { label: 'Documents générés', value: recentDocs.length, icon: FileCheck, color: 'text-indigo-500', bg: 'bg-indigo-50 dark:bg-indigo-900/20' },
-          { label: 'Types supportés', value: '5', icon: BookOpen, color: 'text-purple-500', bg: 'bg-purple-50 dark:bg-purple-900/20' },
-          { label: 'Modèle IA', value: 'LLaMA 3.3', icon: Sparkles, color: 'text-emerald-500', bg: 'bg-emerald-50 dark:bg-emerald-900/20' },
-          { label: 'Export', value: 'DOCX', icon: Zap, color: 'text-amber-500', bg: 'bg-amber-50 dark:bg-amber-900/20' },
-        ].map(({ label, value, icon: Icon, color, bg }) => (
-          <div key={label} className="card p-4 flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-xl ${bg} flex items-center justify-center flex-shrink-0`}>
-              <Icon size={18} className={color} />
-            </div>
-            <div>
-              <p className="text-lg font-display font-700 text-slate-900 dark:text-white leading-none">
-                {value}
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{label}</p>
-            </div>
+            <div className="text-3xl font-black tracking-tight text-slate-950 dark:text-white">{value}</div>
+            <div className="mt-1 text-xs font-black text-slate-500 dark:text-slate-400">{label}</div>
           </div>
         ))}
-      </div>
+      </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Workflow */}
-        <div className="lg:col-span-2">
-          <div className="card p-6">
-            <div className="flex items-center gap-2 mb-5">
-              <TrendingUp size={18} className="text-indigo-500" />
-              <h3 className="font-display font-600 text-slate-900 dark:text-white">Workflow SmartFormat</h3>
+      <section className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+        <div className="premium-card p-4 sm:p-5 xl:col-span-2">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="font-black text-slate-900 dark:text-white">Documents récents</h3>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Historique local et backend, date de formatage et re-téléchargement.</p>
             </div>
-            <div className="flex flex-col gap-3">
-              {WORKFLOW_STEPS.map((step, i) => (
-                <div key={i} className="flex items-center gap-4 group">
-                  <div className="flex items-center flex-shrink-0 gap-3">
-                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-base
-                      ${i === 0 ? 'step-active shadow-glow' : 'bg-slate-100 dark:bg-slate-700'}`}>
-                      <step.Icon size={18} />
-                    </div>
-                    {i < WORKFLOW_STEPS.length - 1 && (
-                      <div className="w-px h-6 bg-slate-100 dark:bg-slate-700 ml-3.5 -mt-6 absolute" style={{ marginLeft: '15px', marginTop: '20px' }} />
-                    )}
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-sm font-medium text-slate-800 dark:text-slate-200">{step.title}</p>
-                    <p className="text-xs text-slate-400 dark:text-slate-500">{step.desc}</p>
-                  </div>
-                  <Badge variant={i === 0 ? 'indigo' : 'default'} className="text-[10px]">
-                    Étape {i + 1}
-                  </Badge>
+            <button onClick={() => navigate('/documents')} className="flex items-center gap-1 text-xs font-black text-blue-600 dark:text-blue-300">Voir tout <ArrowRight size={12} /></button>
+          </div>
+
+          {displayDocs.length > 0 ? (
+            <>
+              <div className="hidden overflow-hidden rounded-2xl border border-slate-100 dark:border-white/5 lg:block">
+                <div className="grid bg-slate-50 px-4 py-3 text-[11px] font-black uppercase tracking-wider text-slate-400 dark:bg-white/5 dark:text-slate-500" style={{ gridTemplateColumns: '1fr 130px 165px 90px 120px' }}>
+                  <span>Document</span><span>Type</span><span>Date</span><span>Statut</span><span>Actions</span>
                 </div>
-              ))}
-            </div>
-            <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-700">
-              <Button
-                variant="primary"
-                size="md"
-                onClick={() => navigate('/upload')}
-                className="w-full justify-center"
-                leftIcon={<Zap size={16} />}
-              >
-                Démarrer maintenant
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        {/* Document types + Recent */}
-        <div className="flex flex-col gap-4">
-          <div className="card p-5">
-            <div className="flex items-center gap-2 mb-4">
-              <BookOpen size={16} className="text-indigo-500" />
-              <h3 className="font-display font-600 text-slate-900 dark:text-white text-sm">Types de documents</h3>
-            </div>
-            <div className="flex flex-col gap-2">
-              {Object.entries(docTypeLabels).map(([key, { label, color }]) => (
-                <button
-                  key={key}
-                  onClick={() => navigate('/upload')}
-                  className="flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors group"
-                >
-                  <span className="text-sm text-slate-700 dark:text-slate-300 font-medium">{label}</span>
-                  <ArrowRight size={14} className="text-slate-300 dark:text-slate-600 group-hover:text-indigo-500 transition-colors" />
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {recentDocs.length > 0 && (
-            <div className="card p-5">
-              <div className="flex items-center gap-2 mb-4">
-                <Clock size={16} className="text-indigo-500" />
-                <h3 className="font-display font-600 text-slate-900 dark:text-white text-sm">Récents</h3>
+                {displayDocs.map((doc, i) => <DocumentRow key={`${doc.filename}-${i}`} doc={doc} navigate={navigate} onDownload={handleDownload} />)}
               </div>
-              <div className="flex flex-col gap-2">
-                {recentDocs.slice(0, 3).map((doc, i) => (
-                  <div key={i} className="flex items-center gap-2 py-1.5">
-                    <FileText size={14} className="text-indigo-400 flex-shrink-0" />
-                    <span className="text-sm text-slate-600 dark:text-slate-400 truncate">{doc.filename}</span>
-                  </div>
-                ))}
+
+              <div className="space-y-3 lg:hidden">
+                {displayDocs.map((doc, i) => <DocumentCard key={`${doc.filename}-${i}`} doc={doc} navigate={navigate} onDownload={handleDownload} />)}
               </div>
+            </>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-7 text-center dark:border-slate-700 dark:bg-white/5">
+              <FileText size={28} className="mx-auto mb-3 text-slate-300 dark:text-slate-600" />
+              <p className="text-sm font-black text-slate-700 dark:text-slate-200">Aucun document généré pour le moment.</p>
+              <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-slate-500 dark:text-slate-400">Les exemples fictifs ont été retirés : l’historique affiche uniquement les vrais fichiers locaux ou backend.</p>
+              <Button variant="primary" size="sm" className="mt-4" onClick={() => navigate('/upload')} leftIcon={<Plus size={13} />}>Créer un document</Button>
             </div>
           )}
         </div>
-      </div>
+
+        <div className="premium-card p-5">
+          <h3 className="font-black text-slate-900 dark:text-white">Parcours SmartFormat</h3>
+          <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">Le frontend garde la logique existante : upload, analyse, formulaire si nécessaire, génération, résultat final.</p>
+          <div className="mt-5 space-y-3">
+            {['Importer le fichier', 'Analyser sans casser', 'Compléter les infos manquantes', 'Télécharger le rendu'].map((label, i) => (
+              <div key={label} className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3 dark:bg-white/5">
+                <div className="grid h-8 w-8 place-items-center rounded-xl bg-blue-600 text-xs font-black text-white">{i + 1}</div>
+                <span className="text-sm font-bold text-slate-700 dark:text-slate-200">{label}</span>
+              </div>
+            ))}
+          </div>
+          <Button variant="primary" size="md" className="mt-5 w-full" onClick={() => navigate('/upload')} leftIcon={<Plus size={14} />}>Lancer un traitement</Button>
+        </div>
+      </section>
     </PageContainer>
+  )
+}
+
+function DocumentRow({ doc, navigate, onDownload }) {
+  return (
+    <div className="grid items-center border-t border-slate-100 px-4 py-3 transition hover:bg-blue-50/60 dark:border-white/5 dark:hover:bg-white/5" style={{ gridTemplateColumns: '1fr 130px 165px 90px 120px' }}>
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300"><FileText size={15} /></div>
+        <span className="truncate text-sm font-bold text-slate-800 dark:text-slate-100">{doc.filename}</span>
+      </div>
+      <span className="text-xs text-slate-500 dark:text-slate-400">{DOC_TYPE_NAMES[doc.documentType] || doc.documentType || 'Document'}</span>
+      <span className="text-xs text-slate-500 dark:text-slate-400">{fmt(doc.date)}</span>
+      <Badge variant="green" className="text-[10px]">Terminé</Badge>
+      <div className="flex items-center gap-1.5">
+        <button onClick={() => navigate('/result')} className="rounded-xl p-2 text-blue-600 hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-blue-500/15" title="Aperçu final"><Eye size={14} /></button>
+        <button onClick={() => onDownload(doc)} className="rounded-xl p-2 text-blue-600 hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-blue-500/15" title="Télécharger"><Download size={14} /></button>
+      </div>
+    </div>
+  )
+}
+
+function DocumentCard({ doc, navigate, onDownload }) {
+  return (
+    <div className="rounded-2xl border border-slate-100 bg-white/70 p-4 dark:border-white/5 dark:bg-white/5">
+      <div className="flex items-start gap-3">
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300"><FileText size={16} /></div>
+        <div className="min-w-0 flex-1">
+          <h4 className="truncate text-sm font-black text-slate-900 dark:text-white">{doc.filename}</h4>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{fmt(doc.date)}</p>
+          <div className="mt-3 flex flex-wrap gap-2"><Badge variant="indigo">{DOC_TYPE_NAMES[doc.documentType] || 'Document'}</Badge><Badge variant="green">Terminé</Badge></div>
+        </div>
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <Button variant="outline" size="sm" onClick={() => navigate('/result')} leftIcon={<Eye size={13} />}>Aperçu</Button>
+        <Button variant="outline" size="sm" onClick={() => onDownload(doc)} leftIcon={<Download size={13} />}>Télécharger</Button>
+      </div>
+    </div>
   )
 }

@@ -1,158 +1,168 @@
 """
-app/services/docx/templates/expose/cover.py
-Cover expose — police et aeration adaptatives selon nombre de membres.
-Aeration complete depuis l'en-tete jusqu'a l'annee academique.
+Cover exposé académique — charte faculté + adaptation prudente.
+Ne modifie pas l'en-tête institutionnel : seule la présentation interne de la cover est gérée ici.
 """
 
 from docx.shared import Pt, Cm
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+
 from ..shared.header import add_university_header
+from ..shared.cover_utils import safe_text as _safe_text, format_departement
 from ...managers.cover_table_manager import CoverTableManager
 
 
-def _cover_para(doc, text, size=14, bold=False, italic=False,
-                space_before=0, space_after=6, align=WD_ALIGN_PARAGRAPH.CENTER):
+def _text(meta, *keys):
+    return _safe_text(meta, *keys)
+
+
+def _cover_para(
+    doc,
+    text="",
+    size=14,
+    bold=False,
+    italic=False,
+    space_before=0,
+    space_after=6,
+    align=WD_ALIGN_PARAGRAPH.CENTER,
+    right_indent=None,
+):
     p = doc.add_paragraph()
     p.alignment = align
-    p.paragraph_format.space_before = Pt(space_before)
-    p.paragraph_format.space_after  = Pt(space_after)
-    p.paragraph_format.line_spacing = Pt(size + 4)
+    pf = p.paragraph_format
+    pf.space_before = Pt(space_before)
+    pf.space_after = Pt(space_after)
+    pf.line_spacing = 1.12
+    if right_indent is not None:
+        pf.right_indent = Cm(right_indent)
     if text:
-        run = p.add_run(text)
-        run.font.name   = "Times New Roman"
-        run.font.size   = Pt(size)
-        run.font.bold   = bold
+        run = p.add_run(str(text))
+        run.font.name = "Times New Roman"
+        run.font.size = Pt(size)
+        run.font.bold = bold
         run.font.italic = italic
     return p
 
 
-def _espace(doc, hauteur):
-    """Paragraphe vide d'une hauteur fixe en points."""
+def _space(doc, height=8):
     p = doc.add_paragraph()
     p.paragraph_format.space_before = Pt(0)
-    p.paragraph_format.space_after  = Pt(0)
-    p.paragraph_format.line_spacing = Pt(max(hauteur, 4))
+    p.paragraph_format.space_after = Pt(max(height, 1))
+    p.paragraph_format.line_spacing = 1
     return p
 
 
-def _normaliser_membres(membres):
+def _normaliser_membres(membres, default_filiere=""):
     if not membres:
-        return [], 0
+        return []
+
     if isinstance(membres, str):
-        lignes  = [l.strip() for l in membres.split("\n") if l.strip()]
-        membres = [{"nom": ligne, "matricule": "", "filiere": ""} for ligne in lignes]
+        lignes = [l.strip() for l in membres.replace(";", "\n").split("\n") if l.strip()]
+        membres = [{"nom": ligne, "matricule": "", "filiere": default_filiere} for ligne in lignes]
+
     if not isinstance(membres, list):
-        return [], 0
-    return membres, len(membres)
+        return []
+
+    out = []
+    for item in membres:
+        if isinstance(item, dict):
+            nom = _text(item, "nom", "name", "etudiant")
+            matricule = _text(item, "matricule", "matricule_etudiant")
+            filiere = _text(item, "filiere", "filière") or default_filiere
+        else:
+            nom = str(item or "").strip()
+            matricule = ""
+            filiere = default_filiere
+        if nom or matricule:
+            out.append({"nom": nom, "matricule": matricule, "filiere": filiere})
+    return out
+
+
+def _compact_values(doc, meta, fs, sp):
+    """Affiche les petites infos utiles sans alourdir la cover."""
+    niveau = _text(meta, "niveau")
+    filiere = _text(meta, "filiere", "filière")
+    if niveau or filiere:
+        value = " — ".join(v for v in [niveau, filiere] if v)
+        _cover_para(doc, value, size=max(fs - 2, 10), italic=True, space_after=max(sp // 3, 3))
 
 
 def add_cover(doc, meta):
-    """Genere la cover expose."""
+    meta = meta or {}
 
-    # ── En-tete bilingue ──
     add_university_header(doc, meta)
 
-    membres, nb = _normaliser_membres(meta.get("membres", []))
+    membres = _normaliser_membres(meta.get("membres", []), default_filiere=_text(meta, "filiere", "filière"))
+    nb = len(membres)
 
-    # ── Police et aeration adaptatives selon nombre de membres ──
+    # Adaptation selon volume. On préfère compacter plutôt que couper le contenu.
     if nb <= 1:
-        sp = 20;  fs = 18
+        sp, fs = 16, 16
     elif nb <= 3:
-        sp = 16;  fs = 16
+        sp, fs = 12, 15
     elif nb <= 6:
-        sp = 12;  fs = 14
-    elif nb <= 8:
-        sp = 8;   fs = 13
+        sp, fs = 9, 13
+    elif nb <= 10:
+        sp, fs = 6, 12
     else:
-        sp = 6;   fs = 12
+        sp, fs = 4, 11
 
-    # Espace apres l'en-tete (depuis le departement/header)
-    _espace(doc, sp)
+    _space(doc, sp)
 
-    # ── UE (optionnel) ──
-    if meta.get("ue"):
-        _cover_para(doc, f"UE : {meta.get('ue')}", size=fs,
-                    italic=True,
-                    space_before=0,
-                    space_after=max(sp // 2, 4))
+    departement = _text(meta, "departement")
+    if departement:
+        _cover_para(doc, format_departement(departement), size=max(fs - 1, 11), bold=True, space_after=max(sp // 2, 3))
 
-    # ── Titre EXPOSE ACADEMIQUE ──
-    _cover_para(doc, "EXPOSE ACADEMIQUE", size=fs, bold=True,
-                space_before=0,
-                space_after=sp)
+    ue = _text(meta, "ue", "matiere", "matière", "module", "cours")
+    if ue:
+        _cover_para(doc, f"UE : {ue}", size=fs, italic=True, space_after=max(sp // 2, 3))
 
-    # ── Theme dans cadre bleu ──
-    if meta.get("theme"):
-        CoverTableManager.create_theme_box(
-            doc, f"Theme : {meta.get('theme')}", font_size=fs)
-        _espace(doc, sp)
+    _cover_para(doc, "EXPOSÉ ACADÉMIQUE", size=fs + 1, bold=True, space_after=sp)
 
-    # ── Bloc membres ──
+    theme = _text(meta, "theme", "thème", "titre", "sujet")
+    if theme:
+        CoverTableManager.create_theme_box(doc, f"THÈME : {theme}", font_size=fs)
+        _space(doc, sp)
+
     if nb >= 2:
-        if meta.get("groupe"):
-            _cover_para(doc, f"GROUPE N{meta.get('groupe')}", size=fs,
-                        bold=True,
-                        space_before=0,
-                        space_after=max(sp // 2, 4))
-        _cover_para(doc, "MEMBRES DU GROUPE", size=fs, bold=True,
-                    space_before=0,
-                    space_after=max(sp // 2, 4))
+        groupe = _text(meta, "groupe", "numero_groupe", "num_groupe")
+        if groupe:
+            groupe = groupe.replace("N°", "").replace("Nº", "").replace("N", "").strip()
+            _cover_para(doc, f"GROUPE N° {groupe}", size=fs, bold=True, space_after=max(sp // 2, 3))
+
+        _compact_values(doc, meta, fs, sp)
+        _cover_para(doc, "MEMBRES DU GROUPE", size=fs, bold=True, space_after=max(sp // 2, 3))
         CoverTableManager.create_members_table(doc, membres, font_size=fs)
-        _espace(doc, sp)
+        _space(doc, sp)
 
     elif nb == 1:
         m = membres[0]
-        _cover_para(doc, f"Realise par : {m.get('nom', '')}", size=fs,
-                    bold=True,
-                    space_before=0,
-                    space_after=max(sp // 2, 6))
-
+        _cover_para(doc, "PRÉSENTÉ PAR", size=max(fs - 1, 11), bold=True, space_after=max(sp // 2, 5))
+        _cover_para(doc, m.get('nom', ''), size=fs, bold=True, space_after=max(sp // 3, 3))
         if m.get("matricule"):
-            _cover_para(doc, f"Matricule : {m.get('matricule')}", size=fs,
-                        space_before=0,
-                        space_after=max(sp // 3, 4))
+            _cover_para(doc, f"Matricule : {m.get('matricule')}", size=max(fs - 1, 10), space_after=4)
+        filiere = m.get("filiere") or _text(meta, "filiere", "filière")
+        if filiere:
+            _cover_para(doc, f"Filière : {filiere}", size=max(fs - 1, 10), space_after=3)
+        if _text(meta, "niveau"):
+            _cover_para(doc, f"Niveau : {_text(meta, 'niveau')}", size=max(fs - 1, 10), space_after=3)
+        _space(doc, sp)
 
-        if m.get("filiere"):
-            _cover_para(doc, f"Filiere : {m.get('filiere')}", size=fs,
-                        space_before=0,
-                        space_after=max(sp // 3, 4))
+    elif _text(meta, "etudiant"):
+        _cover_para(doc, "PRÉSENTÉ PAR", size=max(fs - 1, 11), bold=True, space_after=max(sp // 2, 5))
+        _cover_para(doc, _text(meta, 'etudiant'), size=fs, bold=True, space_after=max(sp // 3, 3))
+        if _text(meta, "matricule"):
+            _cover_para(doc, f"Matricule : {_text(meta, 'matricule')}", size=max(fs - 1, 10), space_after=4)
+        _compact_values(doc, meta, fs, sp)
+        _space(doc, sp)
 
-        if meta.get("niveau"):
-            _cover_para(doc, f"Niveau : {meta.get('niveau')}", size=fs,
-                        space_before=0,
-                        space_after=max(sp // 3, 4))
+    enseignant = _text(meta, "enseignant", "professeur", "charge_cours", "chargé_cours", "encadreur")
+    if enseignant:
+        _cover_para(doc, "ENSEIGNANT", size=max(fs - 1, 11), bold=True, space_after=max(sp // 3, 4))
+        _cover_para(doc, enseignant, size=max(fs, 11), space_after=sp)
 
-        if meta.get("filiere") and not m.get("filiere"):
-            _cover_para(doc, f"Filiere : {meta.get('filiere')}", size=fs,
-                        space_before=0,
-                        space_after=max(sp // 3, 4))
-
-        _espace(doc, sp)
-
-    elif meta.get("etudiant"):
-        _cover_para(doc, f"Presente par : {meta.get('etudiant')}", size=fs,
-                    space_before=0,
-                    space_after=sp)
-
-    # ── Enseignant — aligne a droite ──
-    if meta.get("enseignant"):
-        p = doc.add_paragraph()
-        p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-        p.paragraph_format.space_before = Pt(0)
-        p.paragraph_format.space_after  = Pt(sp)
-        p.paragraph_format.line_spacing = Pt(fs + 4)
-        p.paragraph_format.right_indent = Cm(1.5)
-        run = p.add_run(f"Enseignant(e) : {meta.get('enseignant')}")
-        run.font.name = "Times New Roman"
-        run.font.size = Pt(fs)
-
-    # Espace avant annee academique
-    _espace(doc, sp * 6)
-
-    # ── Annee academique dans cadre bleu ──
-    if meta.get("annee_academique"):
+    if _text(meta, "annee_academique", "année_academique", "annee_universitaire"):
         CoverTableManager.add_annee_academique(
             doc,
-            meta.get("annee_academique"),
-            font_size=fs
+            _text(meta, "annee_academique", "année_academique", "annee_universitaire"),
+            font_size=max(fs, 11),
         )

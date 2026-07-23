@@ -1,147 +1,123 @@
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 import {
-  FileText, Plus,
-  Sun, Moon, Sparkles, ChevronLeft, ChevronRight,
-  Zap
+  Activity, Bell, ChevronLeft, ChevronRight, FileText, Home, LayoutDashboard, LogIn, Moon, PanelLeftClose,
+  PanelLeftOpen, Plus, Settings, ShieldCheck, Sun, X
 } from 'lucide-react'
 import { useTheme } from '../../context/ThemeContext'
-import { useState } from 'react'
+import { useAuth } from '../../context/AuthContext'
 
-const navItems = [
-  { to: '/', icon: Sparkles, label: 'Générer un document', end: true },
-  { to: '/documents', icon: FileText, label: 'Mes documents' },
+const publicNavItems = [
+  { to: '/', icon: Home, label: 'Accueil' },
 ]
 
-export function Sidebar() {
+const userNavItems = [
+  { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+  { to: '/upload', icon: Plus, label: 'Nouveau document' },
+  { to: '/documents', icon: FileText, label: 'Mes documents' },
+  { to: '/notifications', icon: Bell, label: 'Notifications' },
+  { to: '/settings', icon: Settings, label: 'Profil' },
+]
+
+const adminNavItems = [
+  { to: '/history', icon: Activity, label: 'Historique admin' },
+]
+
+export function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen }) {
   const { isDark, toggleTheme } = useTheme()
-  const [collapsed, setCollapsed] = useState(false)
-  const navigate = useNavigate()
+  const { isAuthenticated, isAdmin } = useAuth()
+  const widthClass = collapsed ? 'lg:w-[84px]' : 'lg:w-[248px]'
+  const navItems = [
+    ...publicNavItems,
+    ...(isAuthenticated ? userNavItems : [{ to: '/login', icon: LogIn, label: 'Connexion' }]),
+    ...(isAuthenticated && isAdmin ? adminNavItems : []),
+  ]
 
   return (
-    <aside
-      className={`
-        fixed left-0 top-0 h-full z-30 flex flex-col
-        bg-white dark:bg-slate-900
-        border-r border-slate-100 dark:border-slate-800
-        sidebar-transition
-        ${collapsed ? 'w-[72px]' : 'w-[260px]'}
-      `}
-    >
-      {/* Logo */}
-      <div className={`flex items-center gap-3 px-4 py-5 border-b border-slate-100 dark:border-slate-800 overflow-hidden`}>
-        <div className="w-9 h-9 rounded-xl step-active flex items-center justify-center flex-shrink-0 shadow-glow">
-          <Sparkles size={18} className="text-white" />
-        </div>
-        {!collapsed && (
-          <div className="animate-fade-in overflow-hidden">
-            <span className="font-display font-700 text-slate-900 dark:text-white text-lg leading-none">
-              Smart<span className="text-indigo-600">Format</span>
+    <>
+      <div
+        className={`fixed inset-0 z-40 bg-slate-950/45 backdrop-blur-sm transition-opacity lg:hidden ${mobileOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
+        onClick={() => setMobileOpen(false)}
+      />
+
+      <aside className={`sidebar-shell fixed left-0 top-0 z-50 h-full w-[280px] ${widthClass} ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} flex flex-col transition-all duration-300`}>
+        <div className={`flex items-center ${collapsed ? 'lg:justify-center' : 'justify-between'} gap-3 px-4 py-4 border-b border-slate-200/80 dark:border-blue-400/10`}>
+          <NavLink to="/" className="flex items-center gap-3 min-w-0">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-blue-600 to-sky-400 text-white shadow-lg shadow-blue-600/20">
+              <FileText size={18} />
+            </div>
+            <span className={`font-black tracking-tight text-slate-950 dark:text-white ${collapsed ? 'lg:hidden' : ''}`}>
+              Smart<span className="text-blue-600 dark:text-sky-300">Format</span>
             </span>
-            <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 font-mono uppercase tracking-wider">
-              IA académique
+          </NavLink>
+          <button
+            type="button"
+            onClick={() => setMobileOpen(false)}
+            className="grid h-9 w-9 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10 lg:hidden"
+            aria-label="Fermer le menu"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <nav className="flex-1 space-y-1 px-3 py-4">
+          {navItems.map(({ to, icon: Icon, label }) => (
+            <NavLink
+              key={to}
+              to={to}
+              className={({ isActive }) =>
+                `group relative flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-bold transition-all ${
+                  isActive
+                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/20'
+                    : 'text-slate-500 hover:bg-blue-50 hover:text-blue-700 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white'
+                } ${collapsed ? 'lg:justify-center' : ''}`
+              }
+              title={collapsed ? label : undefined}
+            >
+              <Icon size={18} className="shrink-0" />
+              <span className={`${collapsed ? 'lg:hidden' : ''}`}>{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className={`px-3 pb-3 ${collapsed ? 'lg:hidden' : ''}`}>
+          <div className="rounded-3xl border border-blue-100 bg-blue-50/80 p-3 dark:border-blue-400/10 dark:bg-blue-500/10">
+            <div className="flex items-center gap-2 text-xs font-black text-blue-700 dark:text-blue-200">
+              <ShieldCheck size={14} /> {isAuthenticated ? 'Session sécurisée' : 'Connexion requise'}
+            </div>
+            <p className="mt-2 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
+              {isAuthenticated
+                ? isAdmin
+                  ? 'Mode admin : historique global accessible sans exposer les données aux utilisateurs simples.'
+                  : 'Vos documents, notifications et profil sont liés uniquement à votre compte.'
+                : 'Connectez-vous pour générer, suivre et retrouver vos documents.'}
             </p>
           </div>
-        )}
-      </div>
+        </div>
 
-      {/* Quick action */}
-      {!collapsed && (
-        <div className="px-3 pt-4 pb-2">
+        <div className="mt-auto space-y-2 border-t border-slate-200/80 px-3 py-4 dark:border-blue-400/10">
           <button
-            onClick={() => navigate('/')}
-            className="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium transition-all duration-200 shadow-sm hover:shadow-glow group"
+            type="button"
+            onClick={toggleTheme}
+            className={`flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-sm font-bold text-slate-600 transition hover:bg-blue-50 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white ${collapsed ? 'lg:justify-center' : ''}`}
+            title={collapsed ? (isDark ? 'Mode clair' : 'Mode sombre') : undefined}
           >
-            <Plus size={16} className="flex-shrink-0" />
-            <span>Nouveau document</span>
-            <Zap size={12} className="ml-auto opacity-60 group-hover:opacity-100 transition-opacity" />
+            {isDark ? <Sun size={18} className="text-amber-400" /> : <Moon size={18} />}
+            <span className={`${collapsed ? 'lg:hidden' : ''}`}>{isDark ? 'Mode clair' : 'Mode sombre'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCollapsed(v => !v)}
+            className={`hidden w-full items-center gap-3 rounded-2xl px-3 py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10 lg:flex ${collapsed ? 'justify-center' : ''}`}
+            title={collapsed ? 'Déplier la sidebar' : 'Réduire la sidebar'}
+          >
+            {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+            <span className={`${collapsed ? 'hidden' : ''}`}>Réduire</span>
+            {!collapsed && <ChevronLeft size={14} className="ml-auto" />}
+            {collapsed && <ChevronRight size={14} className="hidden" />}
           </button>
         </div>
-      )}
-
-      {collapsed && (
-        <div className="px-3 pt-4 pb-2">
-          <button
-            onClick={() => navigate('/')}
-            className="w-full flex items-center justify-center p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition-all duration-200 shadow-sm hover:shadow-glow"
-          >
-            <Plus size={18} />
-          </button>
-        </div>
-      )}
-
-      {/* Nav */}
-      <nav className="flex-1 px-3 py-2 flex flex-col gap-0.5">
-        {!collapsed && (
-          <p className="text-[10px] font-600 uppercase tracking-widest text-slate-400 dark:text-slate-600 px-3 py-2">
-            Navigation
-          </p>
-        )}
-        {navItems.map(({ to, icon: Icon, label, end }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group overflow-hidden
-              ${isActive
-                ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
-              }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <Icon
-                  size={18}
-                  className={`flex-shrink-0 transition-transform duration-200 group-hover:scale-110
-                    ${isActive ? 'text-indigo-600 dark:text-indigo-400' : ''}`}
-                />
-                {!collapsed && <span className="truncate animate-fade-in">{label}</span>}
-                {!collapsed && isActive && (
-                  <span className="ml-auto w-1.5 h-1.5 rounded-full bg-indigo-500 flex-shrink-0" />
-                )}
-              </>
-            )}
-          </NavLink>
-        ))}
-      </nav>
-
-      {/* Bottom controls */}
-      <div className="px-3 py-4 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-1">
-        {/* Theme toggle */}
-        <button
-          onClick={toggleTheme}
-          className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200
-            text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100`}
-        >
-          {isDark ? (
-            <Sun size={18} className="flex-shrink-0 text-amber-500" />
-          ) : (
-            <Moon size={18} className="flex-shrink-0 text-indigo-400" />
-          )}
-          {!collapsed && (
-            <span className="animate-fade-in">
-              {isDark ? 'Mode clair' : 'Mode sombre'}
-            </span>
-          )}
-        </button>
-
-        {/* Collapse button */}
-        <button
-          onClick={() => setCollapsed((c) => !c)}
-          className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200
-            text-slate-500 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-        >
-          {collapsed ? (
-            <ChevronRight size={18} className="flex-shrink-0" />
-          ) : (
-            <>
-              <ChevronLeft size={18} className="flex-shrink-0" />
-              <span className="animate-fade-in text-xs">Réduire</span>
-            </>
-          )}
-        </button>
-      </div>
-    </aside>
+      </aside>
+    </>
   )
 }

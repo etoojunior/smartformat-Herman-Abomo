@@ -33,12 +33,25 @@ def get_expected_sections(doc_type: str) -> list:
     intro = doc.get('intro')
     if isinstance(intro, str) and intro.strip():
         parts.append(intro)
+    # Les documents utilisateurs mélangent souvent INTRODUCTION et
+    # INTRODUCTION GÉNÉRALE. On accepte les deux comme vrais déclencheurs,
+    # sans changer le type choisi par l'utilisateur.
+    if doc_type in {"memoire", "rapport_stage", "rapport_projet"}:
+        for alt_intro in ("introduction", "introduction_generale"):
+            if alt_intro not in parts:
+                parts.append(alt_intro)
+    if doc_type == "expose" and "plan" not in parts:
+        parts.append("plan")
 
     parts.extend(doc.get('chapters', []))
 
     conclusion = doc.get('conclusion')
     if isinstance(conclusion, str) and conclusion.strip():
         parts.append(conclusion)
+    if doc_type in {"memoire", "rapport_stage", "rapport_projet"}:
+        for alt_concl in ("conclusion", "conclusion_generale"):
+            if alt_concl not in parts:
+                parts.append(alt_concl)
 
     body = doc.get('body')
     if isinstance(body, list):
@@ -71,11 +84,21 @@ def _restructure_from_model(doc_model, doc_type: str) -> dict:
 
     expected_keys = get_expected_sections(doc_type)
 
+    # Seuil de score par type.
+    # Exposé : seuil un peu strict pour éviter les faux titres.
+    # Les parties I-, II-, III- restent des titres internes ; elles ne doivent
+    # pas devenir des sections autonomes avec nouvelle page.
+    if doc_type == "expose":
+        min_score = 5.0
+    else:
+        min_score = 4.5
+
     # Extraire les sections en utilisant les heading scores
     raw_sections = extract_sections_from_model(
         doc_model,
         expected_keys,
-        min_heading_score=4.5,
+        min_heading_score=min_score,
+        doc_type=doc_type,
     )
 
     # Normaliser les clés (synonymes FR/EN → snake_case charte)

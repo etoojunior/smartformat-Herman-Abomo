@@ -11,12 +11,15 @@ export function ThemeProvider({ children }) {
 
   useEffect(() => {
     const root = document.documentElement
-    if (isDark) {
-      root.classList.add('dark')
-    } else {
-      root.classList.remove('dark')
-    }
+    root.classList.add('theme-switching')
+    root.classList.toggle('dark', isDark)
     localStorage.setItem('smartformat-theme', isDark ? 'dark' : 'light')
+
+    const timer = window.setTimeout(() => {
+      root.classList.remove('theme-switching')
+    }, 420)
+
+    return () => window.clearTimeout(timer)
   }, [isDark])
 
   const toggleTheme = () => setIsDark((prev) => !prev)

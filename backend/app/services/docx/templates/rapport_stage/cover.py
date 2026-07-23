@@ -1,233 +1,106 @@
-"""
-app/services/docx/templates/rapport_stage/cover.py
-Cover rapport stage — version aérée et professionnelle.
-"""
+"""Cover rapport de stage — patch cover uniquement : aération + encadreurs propres."""
 
 from docx.shared import Pt
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.enum.table import WD_TABLE_ALIGNMENT
 
 from ..shared.header import add_university_header
+from ..shared.cover_utils import safe_text as _safe_text, format_departement, add_supervisor_block
 from ...managers.cover_table_manager import CoverTableManager
 
 
-# =========================================================
-# HELPERS
-# =========================================================
+def _text(meta, *keys):
+    return _safe_text(meta, *keys)
 
-def _cover_para(
-    doc,
-    text="",
-    size=15,
-    bold=False,
-    italic=False,
-    align=WD_ALIGN_PARAGRAPH.CENTER,
-    space_before=0,
-    space_after=8,
-    line_spacing=1.25,
-):
 
+def _with_grade(name, grade=""):
+    name = str(name or "").strip()
+    grade = str(grade or "").strip()
+    if not name:
+        return ""
+    if grade and not name.lower().startswith(grade.lower()):
+        return f"{grade} {name}"
+    return name
+
+
+def _cover_para(doc, text="", size=13, bold=False, italic=False, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=0, space_after=8, line_spacing=1.14):
     p = doc.add_paragraph()
-
     p.alignment = align
-
     pf = p.paragraph_format
     pf.space_before = Pt(space_before)
     pf.space_after = Pt(space_after)
     pf.line_spacing = line_spacing
-
     if text:
-
-        run = p.add_run(text)
-
+        run = p.add_run(str(text))
         run.font.name = "Times New Roman"
         run.font.size = Pt(size)
         run.font.bold = bold
         run.font.italic = italic
-
     return p
 
 
-def _space(doc, after=14):
+def _space(doc, after=10):
     _cover_para(doc, "", space_after=after)
 
 
-def _dual_supervisors(doc, gauche, droite, fs=13):
+def _student_block(doc, meta, fs=12):
+    etudiant = _text(meta, "etudiant", "auteur", "nom_complet")
+    if etudiant:
+        _cover_para(doc, "PRÉSENTÉ PAR", size=fs, bold=True, space_after=7)
+        _cover_para(doc, etudiant, size=fs + 2, bold=True, space_after=4)
+    if _text(meta, "matricule"):
+        _cover_para(doc, f"Matricule : {_text(meta, 'matricule')}", size=fs, space_after=6)
 
-    table = doc.add_table(rows=2, cols=2)
-    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    filiere = _text(meta, "filiere", "filière")
+    niveau = _text(meta, "niveau")
+    if filiere:
+        _cover_para(doc, f"Filière : {filiere}", size=max(fs - 1, 10), italic=True, space_after=3)
+    if niveau:
+        _cover_para(doc, f"Niveau : {niveau}", size=max(fs - 1, 10), italic=True, space_after=9)
 
-    CoverTableManager.remove_table_borders(table)
-
-    headers = [
-        "ENCADREUR ACADÉMIQUE",
-        "ENCADREUR PROFESSIONNEL"
-    ]
-
-    values = [
-        gauche,
-        droite
-    ]
-
-    for i in range(2):
-
-        hcell = table.cell(0, i)
-
-        p = hcell.paragraphs[0]
-        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-
-        run = p.add_run(headers[i])
-        run.font.name = "Times New Roman"
-        run.font.size = Pt(fs)
-        run.font.bold = True
-
-        p.paragraph_format.space_after = Pt(4)
-
-        vcell = table.cell(1, i)
-
-        p2 = vcell.paragraphs[0]
-        p2.alignment = WD_ALIGN_PARAGRAPH.CENTER
-
-        run2 = p2.add_run(values[i])
-        run2.font.name = "Times New Roman"
-        run2.font.size = Pt(fs)
-
-    return table
-
-
-# =========================================================
-# MAIN
-# =========================================================
 
 def add_cover(doc, meta):
-
+    meta = meta or {}
     add_university_header(doc, meta)
+    _space(doc, 7)
 
-    _space(doc, 8)
+    departement = _text(meta, "departement")
+    if departement:
+        _cover_para(doc, format_departement(departement), size=15, bold=True, space_after=12)
 
-    # =====================================================
-    # DEPARTEMENT
-    # =====================================================
+    _cover_para(doc, "RAPPORT DE STAGE", size=17, bold=True, space_after=14)
 
-    if meta.get("departement"):
+    theme = _text(meta, "theme", "thème", "titre", "sujet")
+    if theme:
+        CoverTableManager.create_theme_box(doc, f"THÈME : {theme}", font_size=13)
+        _space(doc, 10)
 
-        _cover_para(
-            doc,
-            meta.get("departement").upper(),
-            size=18,
-            bold=True,
-            space_after=20
-        )
+    entreprise = _text(meta, "entreprise", "entreprise_accueil", "structure_accueil")
+    if entreprise:
+        _cover_para(doc, f"Stage effectué à : {entreprise}", size=11, italic=True, space_after=5)
+    lieu_stage = _text(meta, "lieu_stage", "lieu")
+    if lieu_stage:
+        _cover_para(doc, f"Lieu du stage : {lieu_stage}", size=11, italic=True, space_after=5)
+    periode = _text(meta, "periode", "période")
+    if periode:
+        _cover_para(doc, f"Période du stage : {periode}", size=11, italic=True, space_after=11)
 
-    # =====================================================
-    # RAPPORT DE STAGE
-    # =====================================================
+    _student_block(doc, meta, fs=12)
 
-    CoverTableManager.create_theme_box(
-        doc,
-        "RAPPORT DE STAGE",
-        font_size=15
+    encadreur_acad = _with_grade(
+        _text(meta, "encadreur_academique", "encadreur_académique", "tuteur_academique"),
+        _text(meta, "grade_encadreur_academique", "grade_tuteur_academique"),
     )
+    encadreur_prof = _with_grade(
+        _text(meta, "encadreur_professionnel", "maitre_stage", "maître_stage", "tuteur_professionnel"),
+        _text(meta, "grade_encadreur_professionnel", "grade_maitre_stage", "grade_tuteur_professionnel"),
+    )
+    encadreur = _with_grade(_text(meta, "encadreur"), _text(meta, "grade_encadreur"))
 
-    _space(doc, 22)
+    if encadreur_acad or encadreur_prof:
+        add_supervisor_block(doc, "Encadreur académique", encadreur_acad, "Encadreur professionnel", encadreur_prof, font_size=11)
+    else:
+        add_supervisor_block(doc, "Encadreur", encadreur, "", "", font_size=11)
 
-    # =====================================================
-    # ENTREPRISE
-    # =====================================================
-
-    if meta.get("entreprise"):
-
-        _cover_para(
-            doc,
-            f"Stage effectué à : {meta.get('entreprise')}",
-            size=13,
-            italic=True,
-            space_after=14
-        )
-
-    # =====================================================
-    # PERIODE
-    # =====================================================
-
-    if meta.get("periode"):
-
-        _cover_para(
-            doc,
-            f"Période : {meta.get('periode')}",
-            size=13,
-            italic=True,
-            space_after=20
-        )
-
-    # =====================================================
-    # ETUDIANT
-    # =====================================================
-
-    if meta.get("etudiant"):
-
-        _cover_para(
-            doc,
-            meta.get("etudiant"),
-            size=16,
-            bold=True,
-            space_after=6
-        )
-
-    if meta.get("matricule"):
-
-        _cover_para(
-            doc,
-            f"Matricule : {meta.get('matricule')}",
-            size=13,
-            space_after=22
-        )
-
-    # =====================================================
-    # ENCADREURS
-    # =====================================================
-
-    encadreur_acad = meta.get("encadreur_academique")
-    encadreur_prof = meta.get("encadreur_professionnel")
-
-    if encadreur_acad and encadreur_prof:
-
-        _dual_supervisors(
-            doc,
-            encadreur_acad,
-            encadreur_prof,
-            fs=13
-        )
-
-    elif meta.get("encadreur"):
-
-        _cover_para(
-            doc,
-            "Encadreur",
-            size=13,
-            bold=True,
-            space_after=6
-        )
-
-        _cover_para(
-            doc,
-            meta.get("encadreur"),
-            size=13,
-            space_after=20
-        )
-
-    _space(doc, 24)
-
-    # =====================================================
-    # ANNEE ACADEMIQUE
-    # =====================================================
-
-    if meta.get("annee_academique"):
-
-        _cover_para(
-            doc,
-            f"Année Académique : {meta.get('annee_academique')}",
-            size=13,
-            bold=True,
-            space_before=25,
-            space_after=0
-        )
+    annee = _text(meta, "annee_academique", "annee_universitaire")
+    if annee:
+        CoverTableManager.add_annee_academique(doc, annee, font_size=12)

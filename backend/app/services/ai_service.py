@@ -6,6 +6,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from app.utils.text_chunker import split_text_into_chunks
 from app.chartes.structure import STRUCTURE
+from app.services.protection_service import has_protected_content
 
 # Charger les variables d'environnement
 load_dotenv(Path(__file__).parent.parent.parent / ".env")
@@ -16,7 +17,8 @@ load_dotenv(Path(__file__).parent.parent.parent / ".env")
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-GROQ_MODEL = "llama-3.3-70b-versatile"
+GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
+AI_TIMEOUT_SECONDS = int(os.getenv("AI_TIMEOUT_SECONDS", "15"))
 
 
 def ask_ai(system_prompt: str, text: str) -> str:
@@ -47,7 +49,7 @@ def ask_ai(system_prompt: str, text: str) -> str:
             GROQ_URL,
             headers=headers,
             json=payload,
-            timeout=60
+            timeout=AI_TIMEOUT_SECONDS
         )
 
         data = response.json()
@@ -276,35 +278,16 @@ Rules:
 import concurrent.futures
 
 def format_text(text: str, document_type: str) -> str:
-    structure = DOCUMENT_STRUCTURES.get(document_type)
+    """
+    Formatage conservateur.
 
-    if not structure:
-        raise ValueError(f"Type de document non supporté: {document_type}")
+    Ancien comportement dangereux : générer chaque section attendue par la
+    charte, ce qui ajoutait des parties/contenus absents du document source.
 
-    analysis = analyze_text(text)
-
-    sections_results = {}
-
-    with concurrent.futures.ThreadPoolExecutor() as executor:
-        future_to_section = {
-            executor.submit(generate_section, section_key, text, analysis): section_key
-            for section_key in structure
-        }
-
-        for future in concurrent.futures.as_completed(future_to_section):
-            section_key = future_to_section[future]
-            try:
-                sections_results[section_key] = future.result()
-            except Exception as e:
-                sections_results[section_key] = f"[Erreur de génération : {str(e)}]"
-
-    ordered_sections = []
-    for section_key in structure:
-        title = get_section_label(section_key)
-        content = sections_results.get(section_key, "")
-        ordered_sections.append(f"{title}\n{content}\n")
-
-    return "\n".join(ordered_sections)
+    Nouveau comportement : retourner le texte source tel quel. La mise en forme
+    DOCX est gérée plus loin par le parser/builders, sans rédaction artificielle.
+    """
+    return str(text or "").strip()
 
 
 # =========================================================
@@ -312,6 +295,9 @@ def format_text(text: str, document_type: str) -> str:
 # =========================================================
 
 def paraphrase_text(text: str) -> str:
+    if has_protected_content(text):
+        return str(text or "").strip()
+
     system_prompt = """
 You are an academic writing assistant.
 
@@ -341,6 +327,9 @@ Rules:
 # =========================================================
 
 def correct_text(text: str) -> str:
+    if has_protected_content(text):
+        return str(text or "").strip()
+
     system_prompt = """
 You are an academic writing assistant.
 

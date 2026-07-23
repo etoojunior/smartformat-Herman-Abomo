@@ -95,34 +95,42 @@ class CoverTableManager:
     # ---------------------------------------------------------
     @staticmethod
     def create_members_table(doc, membres, font_size=14):
-        total = min(len(membres), 10)
+        """Table des membres sans coupe silencieuse.
+
+        Ancienne limite : 10 membres maximum.
+        Nouvelle règle : tous les membres reçus sont affichés, avec une police et un
+        padding adaptatifs pour rester le plus compact possible.
+        """
+        membres = list(membres or [])
+        total = len(membres)
 
         if total <= 3:
             reduction = 2
-            padding   = 30
+            padding = 30
         elif total <= 6:
             reduction = 3
-            padding   = 22
-        elif total <= 8:
+            padding = 22
+        elif total <= 10:
             reduction = 4
-            padding   = 18
-        else:
+            padding = 14
+        elif total <= 14:
             reduction = 5
-            padding   = 15
+            padding = 8
+        else:
+            reduction = 6
+            padding = 5
 
-        header_fs = max(font_size - reduction,     8)
-        cell_fs   = max(font_size - reduction - 1, 7)
+        header_fs = max(font_size - reduction, 7)
+        cell_fs = max(font_size - reduction - 1, 6)
 
-        if total <= 3:
-            col_widths = [Cm(7.5), Cm(4.5), Cm(4.0)]
-        elif total <= 6:
+        if total <= 6:
             col_widths = [Cm(7.0), Cm(4.5), Cm(4.0)]
-        elif total <= 8:
+        elif total <= 10:
             col_widths = [Cm(7.0), Cm(4.2), Cm(3.8)]
         else:
-            col_widths = [Cm(7.5), Cm(4.0), Cm(3.5)]
+            col_widths = [Cm(7.6), Cm(4.0), Cm(3.4)]
 
-        headers = ["NOMS ET PRENOMS", "MATRICULE", "FILIERE"]
+        headers = ["NOMS ET PRÉNOMS", "MATRICULE", "FILIÈRE"]
 
         table = doc.add_table(rows=total + 1, cols=3)
         table.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -133,23 +141,24 @@ class CoverTableManager:
             cell.width = width
             CoverTableManager.set_cell_background(cell, CoverTableManager.GRIS_HEADER)
             CoverTableManager.set_cell_border(cell, "808080", "8")
-            CoverTableManager.set_cell_padding(cell, 20)
+            CoverTableManager.set_cell_padding(cell, 16)
 
             p = cell.paragraphs[0]
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
             p.paragraph_format.space_before = Pt(0)
-            p.paragraph_format.space_after  = Pt(0)
+            p.paragraph_format.space_after = Pt(0)
+            p.paragraph_format.line_spacing = 1
 
             run = p.add_run(header)
             run.font.name = "Times New Roman"
             run.font.size = Pt(header_fs)
             run.font.bold = True
 
-        for i, membre in enumerate(membres[:10], start=1):
+        for i, membre in enumerate(membres, start=1):
             values = [
-                membre.get("nom",       ""),
-                membre.get("matricule", ""),
-                membre.get("filiere",   "")
+                membre.get("nom", "") if isinstance(membre, dict) else str(membre or ""),
+                membre.get("matricule", "") if isinstance(membre, dict) else "",
+                membre.get("filiere", "") if isinstance(membre, dict) else "",
             ]
             for j, (value, width) in enumerate(zip(values, col_widths)):
                 cell = table.cell(i, j)
@@ -158,11 +167,12 @@ class CoverTableManager:
                 CoverTableManager.set_cell_padding(cell, padding)
 
                 p = cell.paragraphs[0]
-                p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+                p.alignment = WD_ALIGN_PARAGRAPH.LEFT if j == 0 else WD_ALIGN_PARAGRAPH.CENTER
                 p.paragraph_format.space_before = Pt(0)
-                p.paragraph_format.space_after  = Pt(0)
+                p.paragraph_format.space_after = Pt(0)
+                p.paragraph_format.line_spacing = 1
 
-                run = p.add_run(str(value))
+                run = p.add_run(str(value or ""))
                 run.font.name = "Times New Roman"
                 run.font.size = Pt(cell_fs)
 
@@ -194,7 +204,7 @@ class CoverTableManager:
         p.paragraph_format.space_before = Pt(0)
         p.paragraph_format.space_after  = Pt(0)
 
-        run = p.add_run(f"Annee Academique : {annee}")
+        run = p.add_run(f"Année Académique : {annee}")
         run.font.name = "Times New Roman"
         run.font.size = Pt(font_size)
         run.font.bold = True

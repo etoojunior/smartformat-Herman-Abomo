@@ -83,7 +83,9 @@ STRUCTURE = {
     "expose": {
         "pre": [
             "page_garde",
-            "sommaire"
+            "sommaire",
+            "liste_figures",
+            "liste_tableaux"
         ],
         "intro": "introduction",
         "chapters": [],

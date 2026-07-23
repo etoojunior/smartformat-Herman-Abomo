@@ -1,34 +1,35 @@
+import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
-import { useState, useEffect } from 'react'
 
 export function AppLayout({ children }) {
-  const [sidebarWidth, setSidebarWidth] = useState(260)
+  const location = useLocation()
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('smartformat-sidebar') === 'collapsed')
+  const [mobileOpen, setMobileOpen] = useState(false)
 
-  // Watch sidebar state via ResizeObserver on the aside element
   useEffect(() => {
-    const sidebar = document.querySelector('aside')
-    if (!sidebar) return
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        setSidebarWidth(entry.contentRect.width)
-      }
-    })
-    observer.observe(sidebar)
-    return () => observer.disconnect()
-  }, [])
+    localStorage.setItem('smartformat-sidebar', collapsed ? 'collapsed' : 'expanded')
+  }, [collapsed])
+
+  useEffect(() => {
+    setMobileOpen(false)
+  }, [location.pathname])
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex transition-colors duration-300">
-      <Sidebar />
-      <div
-        className="flex flex-col flex-1 min-w-0 transition-all duration-300"
-        style={{ marginLeft: `${sidebarWidth}px` }}
-      >
-        <TopBar />
-        <div className="flex-1 overflow-auto">
+    <div className="app-shell min-h-screen overflow-x-hidden bg-slate-50 text-slate-950 transition-colors duration-300 dark:bg-slate-950 dark:text-slate-50">
+      <Sidebar
+        collapsed={collapsed}
+        setCollapsed={setCollapsed}
+        mobileOpen={mobileOpen}
+        setMobileOpen={setMobileOpen}
+      />
+
+      <div className={`flex min-h-screen min-w-0 flex-col transition-[padding] duration-300 ${collapsed ? 'lg:pl-[84px]' : 'lg:pl-[248px]'}`}>
+        <TopBar onOpenMobile={() => setMobileOpen(true)} />
+        <main className="min-w-0 flex-1 overflow-x-hidden">
           {children}
-        </div>
+        </main>
       </div>
     </div>
   )

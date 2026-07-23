@@ -66,7 +66,7 @@ class ContentAnalyzer:
                     "position": i
                 })
 
-            elif "[TABLE]" in line or "[TABLEAU]" in line:
+            elif "[TABLE]" in line:
                 caption = self._extract_caption(line)
 
                 tableaux.append({

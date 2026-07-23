@@ -59,7 +59,7 @@ def add_main_content(
     # FORMULE D'APPEL
     # =====================================================
 
-    formule_appel = content.get("formule_appel", "")
+    formule_appel = content.get("formule_appel") or meta.get("formule_appel", "")
 
     if not formule_appel and meta.get("destinataire"):
 
@@ -85,7 +85,7 @@ def add_main_content(
     # CORPS
     # =====================================================
 
-    corps = content.get("corps", "")
+    corps = content.get("corps") or meta.get("corps", "")
 
     if corps:
 
@@ -122,13 +122,10 @@ def add_main_content(
     # FORMULE DE POLITESSE
     # =====================================================
 
-    formule = content.get(
-        "formule_politesse",
-        (
-            "Dans l'attente d'une suite favorable, "
-            "veuillez agréer, Monsieur/Madame, "
-            "l'expression de mes salutations distinguées."
-        )
+    formule = content.get("formule_politesse") or meta.get("formule_politesse") or (
+        "Dans l'attente d'une suite favorable, "
+        "veuillez agréer, Monsieur/Madame, "
+        "l'expression de mes salutations distinguées."
     )
 
     _para(
@@ -142,7 +139,7 @@ def add_main_content(
     # PIÈCES JOINTES
     # =====================================================
 
-    pieces_jointes = content.get("pieces_jointes", "")
+    pieces_jointes = content.get("pieces_jointes") or meta.get("pieces_jointes", "")
 
     if pieces_jointes:
 
@@ -184,10 +181,7 @@ def add_main_content(
         space_after=2
     )
 
-    signataire = content.get("signature", "")
-
-    if not signataire:
-        signataire = meta.get("etudiant", "")
+    signataire = content.get("signature") or meta.get("signature") or meta.get("etudiant", "")
 
     if signataire:
 

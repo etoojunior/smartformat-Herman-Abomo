@@ -17,11 +17,13 @@ def add_main_content(
     doc,
     content,
     meta=None,
-    ordered_keys=None
+    ordered_keys=None,
+    source_file_path=None
 ):
     build_body(
         doc,
         content,
         doc_type="rapport_stage",
-        ordered_keys=ordered_keys
+        ordered_keys=ordered_keys,
+        source_file_path=source_file_path
     )

@@ -1,10 +1,21 @@
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
+from docx.shared import Pt
 
 
-def add_toc(doc):
+def add_toc(doc, fallback_entries=None):
+    """Ajoute une table des matières Word.
+
+    fallback_entries est inséré comme résultat visible du champ. Word le
+    remplacera lors de la mise à jour des champs, mais le document n'apparaît
+    plus vide dans les lecteurs qui n'actualisent pas automatiquement le TOC.
+    """
+    fallback_entries = [str(e).strip() for e in (fallback_entries or []) if str(e).strip()]
+
     p = doc.add_paragraph()
     p.style = "Normal"
+    p.paragraph_format.first_line_indent = Pt(0)
+    p.paragraph_format.widow_control = True
 
     run = p.add_run()
 
@@ -28,13 +39,23 @@ def add_toc(doc):
     run._r.append(fld_begin)
     run._r.append(instr)
     run._r.append(fld_separate)
+
+    if fallback_entries:
+        for idx, entry in enumerate(fallback_entries):
+            if idx:
+                run.add_break()
+            run.add_text(entry)
+
     run._r.append(fld_end)
+
+    for r in p.runs:
+        r.font.name = "Times New Roman"
+        r.font.size = Pt(12)
 
 
 def force_update(doc):
     """
-    Force Word à mettre à jour les champs
-    à l'ouverture du document.
+    Force Word à mettre à jour les champs à l'ouverture du document.
     """
 
     settings = doc.settings.element

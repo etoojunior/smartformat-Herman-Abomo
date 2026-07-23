@@ -7,13 +7,13 @@ Utilise le StructuralParser — ne détruit jamais le contenu original.
 """
 
 from fastapi import APIRouter, UploadFile, File, HTTPException
-import shutil
 import os
 
 from app.services.structural_parser import parse_document, extract_full_text
 from app.services.ai_service import detect_document_type
 from app.services.cover_extractor import extract_cover_info, get_missing_fields
 from app.chartes.structure import STRUCTURE
+from app.utils.upload_limits import save_upload_file_with_limit
 
 router = APIRouter()
 
@@ -61,8 +61,9 @@ async def upload_document(file: UploadFile = File(...)):
     file_path = os.path.join(UPLOAD_FOLDER, safe_name)
 
     try:
-        with open(file_path, 'wb') as buffer:
-            shutil.copyfileobj(file.file, buffer)
+        await save_upload_file_with_limit(file, file_path)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Erreur sauvegarde fichier : {e}")
 
